@@ -1,4 +1,4 @@
-# Video localizer
+# Dubbit
 
 Upload a video. Get subtitles and a dubbed voice in another language.
 
@@ -31,7 +31,7 @@ Limits: 500 MB and 15 minutes per video.
 ## Setup
 
 1. Copy `.env.example` to `.env` and fill in the keys. In Vercel, set the same names under Project Settings > Environment Variables.
-2. Create a Hippius bucket. Set its CORS rules so the browser can upload. Edit the origin in `scripts/cors.json`, then run:
+2. Create a Hippius bucket. Set its CORS rules so the browser can upload. `scripts/cors.json` allows `https://dubbit.pinkbunny.app` and `http://localhost:3000`. Run:
 
    ```
    aws s3api put-bucket-cors --bucket YOUR-BUCKET \
@@ -39,7 +39,9 @@ Limits: 500 MB and 15 minutes per video.
      --endpoint-url https://s3.hippius.com --region decentralized
    ```
 
-3. Run locally:
+3. In Vercel, add `dubbit.pinkbunny.app` under Project Settings > Domains. The pinkbunny.app zone already uses Vercel DNS on the same account, so no DNS record is needed.
+
+4. Run locally:
 
    ```
    npm run dev

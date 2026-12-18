@@ -1,7 +1,7 @@
 {
   "CORSRules": [
     {
-      "AllowedOrigins": ["https://YOUR-APP.vercel.app", "http://localhost:3000"],
+      "AllowedOrigins": ["https://dubbit.pinkbunny.app", "http://localhost:3000"],
       "AllowedMethods": ["PUT", "GET"],
       "AllowedHeaders": ["*"],
       "MaxAgeSeconds": 3000
