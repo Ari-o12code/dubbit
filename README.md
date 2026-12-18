@@ -1,0 +1,52 @@
+# Video localizer
+
+Upload a video. Get subtitles and a dubbed voice in another language.
+
+Each step runs on a different Bittensor subnet:
+
+| Step | Where it runs |
+|---|---|
+| Transcription | In the browser (Whisper base, word timestamps) |
+| Translation | Kitani, SN132 |
+| Dubbed voice | Soren, SN84 |
+| Storage | Hippius, SN75 |
+| Compressed copy | Vidaio, SN85 |
+
+## How it handles large videos
+
+- The browser pulls out the audio and converts it to 16 kHz mono. Only this audio goes to transcription. A 300 MB video becomes about 2 MB of audio per minute.
+- Transcription runs in a Web Worker, in windows of up to 28 seconds cut at quiet points. The page shows progress for each window.
+- The upload to Hippius and the Vidaio compression run at the same time as transcription.
+- Vidaio returns a compressed AV1 copy for sharing. Vidaio accepts up to 10 minutes of video, or about 6 minutes at 1080p 30 fps.
+
+Limits: 500 MB and 15 minutes per video.
+
+## Outputs
+
+- Subtitles as SRT, VTT and ASS (for burn-in)
+- The dubbed voice as WAV, with the original audio kept low underneath
+- A preview player that plays the dub in sync with the video
+- A compressed copy of the video from Vidaio
+
+## Setup
+
+1. Copy `.env.example` to `.env` and fill in the keys. In Vercel, set the same names under Project Settings > Environment Variables.
+2. Create a Hippius bucket. Set its CORS rules so the browser can upload. Edit the origin in `scripts/cors.json`, then run:
+
+   ```
+   aws s3api put-bucket-cors --bucket YOUR-BUCKET \
+     --cors-configuration file://scripts/cors.json \
+     --endpoint-url https://s3.hippius.com --region decentralized
+   ```
+
+3. Run locally:
+
+   ```
+   npm run dev
+   ```
+
+## Tests
+
+```
+npm test
+```
