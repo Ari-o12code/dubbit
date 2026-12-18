@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { planDub } from "../lib/dubplan.js";
+import { planDub } from "../public/js/dubplan.js";
 import { startCompression, taskStatus } from "../lib/vidaio.js";
 import { speak } from "../lib/tts.js";
 

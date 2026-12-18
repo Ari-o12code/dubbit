@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildCues, toSrt, toVtt, toAss } from "../lib/cues.js";
+import { buildCues, toSrt, toVtt, toAss } from "../public/js/cues.js";
 
 const w = (word, start, end) => ({ w: word, start, end });
 
