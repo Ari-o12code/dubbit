@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Video localizer</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="top">
+    <h1>Video localizer</h1>
+    <p>Subtitles and a dubbed voice in another language, built on Bittensor subnets.</p>
+  </header>
+
+  <main>
+    <section class="card" id="setup">
+      <label class="drop" id="drop">
+        <input type="file" id="file" accept="video/mp4,video/quicktime,video/webm,.m4v" hidden>
+        <span class="drop-title">Choose a video</span>
+        <span class="muted">MP4, MOV or WebM, up to 500 MB and 15 minutes</span>
+      </label>
+      <div class="row">
+        <label>Spoken in
+          <select id="source"><option value="auto">Detect</option></select>
+        </label>
+        <label>Translate to
+          <select id="target"></select>
+        </label>
+        <label>Voice
+          <select id="voice">
+            <option value="alloy">Alloy</option><option value="nova">Nova</option>
+            <option value="onyx">Onyx</option><option value="shimmer">Shimmer</option>
+          </select>
+        </label>
+      </div>
+      <button id="start" class="primary" disabled>Localize video</button>
+      <p class="muted small" id="services"></p>
+    </section>
+
+    <section class="card hidden" id="progress">
+      <h2>Working on it</h2>
+      <ol class="steps" id="steps"></ol>
+    </section>
+
+    <section class="card hidden" id="result">
+      <div class="player">
+        <video id="video" controls playsinline></video>
+        <audio id="dub" preload="auto"></audio>
+      </div>
+      <div class="row">
+        <label class="check"><input type="checkbox" id="useDub" checked> Play the dubbed voice</label>
+      </div>
+      <div class="downloads" id="downloads"></div>
+      <h3>Subtitles</h3>
+      <ol class="lines" id="lines"></ol>
+    </section>
+  </main>
+
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>
