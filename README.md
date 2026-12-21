@@ -43,11 +43,25 @@ Limits: 500 MB and 15 minutes per video.
    npm run dev
    ```
 
+## When a service is unavailable
+
+Chutes and Hippius run on prepaid credit. Kitani and Vidaio run on the owner's API keys. Each of the four also has a daily cap, per visitor and in total. When a service is out of credit, reaches a cap or is switched off, Dubbit does this:
+
+- **Voice (Chutes SN64):** the voice step is skipped. The visitor still gets the subtitles, the player and the video download, with no dubbed track. If any line fails, the whole voice is skipped, so a half-dubbed video is never delivered.
+- **Storage (Hippius SN75):** the upload step is skipped. Compression is skipped too, because Vidaio reads the video from storage.
+- **Compression (Vidaio SN85):** the compressed copy is skipped. Everything else is delivered.
+- **Translation (Kitani SN132):** the run stops with a plain message, because the subtitles need the translation.
+
+Visitors see a plain message such as "The dubbed voice isn't available right now." A visitor over their own daily cap is asked to come back tomorrow. The server log keeps only the service name and the status code.
+
+The caps and an off switch for each service are in the `dubbit.services` table of the Supabase project in `DUBBIT_LIMITS_URL` (`db/limits.sql` creates it). Set `enabled` to false to switch a service off at once. If the counter can't be reached, paid calls are refused.
+
 ## Privacy and safety
 
 - Speech is transcribed in the browser. Only subtitle text goes to Kitani and Chutes.
 - Uploads go to a private bucket through a 15-minute signed link. The page deletes the upload when its run ends, and `/api/cleanup` (daily cron, plus a check on new uploads) removes anything older than 2 hours.
 - Each upload and compression job comes with a signed ticket, so one visitor can't start, read or delete another visitor's job.
+- Paid calls are counted against daily caps, keyed by an HMAC of the visitor's IP address, never the address itself.
 - API calls from other sites are refused. Visitors see plain messages; the real cause is logged with the service and status code only.
 - Dependencies are pinned in `package-lock.json` and installed with `npm ci`.
 

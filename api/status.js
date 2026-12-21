@@ -4,6 +4,7 @@ import { kitaniConfig } from "../lib/translate.js";
 import { chutesConfig } from "../lib/tts.js";
 import { vidaioConfig } from "../lib/vidaio.js";
 import { LANGUAGES } from "../lib/validate.js";
+import { limitsReady } from "../lib/guard.js";
 
 export function serviceStatus(env = process.env) {
   const k = kitaniConfig(env);
@@ -20,6 +21,6 @@ export default handler({
   methods: ["GET"],
   limit: 60,
   run: async function status() {
-    return serviceStatus();
+    return { ...serviceStatus(), limits: await limitsReady() };
   },
 });

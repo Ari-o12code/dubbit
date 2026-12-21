@@ -4,6 +4,7 @@ import { storageConfig, isStorageConfigured, objectKey, signedUrl } from "../lib
 import { removeObject, sweep } from "../lib/cleanup.js";
 import { ticketKey, sign, verify } from "../lib/ticket.js";
 import { MAX_UPLOAD_BYTES } from "../lib/validate.js";
+import { charge } from "../lib/guard.js";
 
 export const KEY = /^uploads\/[0-9a-f-]{36}\.(mp4|mov|m4v|webm)$/;
 export const TICKET_TTL = 2 * 60 * 60;
@@ -15,7 +16,7 @@ function setup(env) {
   return { cfg, key };
 }
 
-export async function createUpload(body, env = process.env) {
+export async function createUpload(body, env = process.env, before) {
   const { cfg, key: secret } = setup(env);
   const size = Number(body.size);
   if (!Number.isInteger(size) || size < 1 || size > MAX_UPLOAD_BYTES) throw new HttpError(413, "videos up to 500 MB are supported");
@@ -25,6 +26,7 @@ export async function createUpload(body, env = process.env) {
   } catch {
     throw new HttpError(400, "unsupported file type");
   }
+  if (before) await before(Math.ceil(size / (1024 * 1024)));
   return {
     key,
     putUrl: signedUrl(cfg, "PUT", key, 900, { "content-length": size }),
@@ -53,7 +55,7 @@ export default handler({
   limit: 10,
   run: async function upload(req) {
     if (req.method === "DELETE") return deleteUpload(Object.fromEntries(new URL(req.url, "http://x").searchParams));
-    const out = await createUpload(await readJson(req));
+    const out = await createUpload(await readJson(req), process.env, (mb) => charge("upload", req, mb));
     await sweepNow(process.env);
     return out;
   },
