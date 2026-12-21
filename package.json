@@ -9,6 +9,6 @@
   "scripts": {
     "test": "node --test test/*.test.js",
     "dev": "node scripts/dev.js",
-    "build": "sh scripts/vendor.sh"
+    "build": "sh scripts/vendor.sh && node scripts/setup-storage.mjs"
   }
 }

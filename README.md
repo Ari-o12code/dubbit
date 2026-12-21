@@ -33,13 +33,7 @@ Limits: 500 MB and 15 minutes per video.
 ## Setup
 
 1. Copy `.env.example` to `.env` and fill in the keys. In Vercel, set the same names under Project Settings > Environment Variables.
-2. Create a Hippius bucket. Set its CORS rules so the browser can upload. `scripts/cors.json` allows `https://dubbit.pinkbunny.app` and `http://localhost:3000`. Run:
-
-   ```
-   aws s3api put-bucket-cors --bucket YOUR-BUCKET \
-     --cors-configuration file://scripts/cors.json \
-     --endpoint-url https://s3.hippius.com --region decentralized
-   ```
+2. Hippius storage (optional). In the Hippius console, under Object Storage, create a master token, then a bucket, then a sub token with Object Read & Write on that bucket. In Vercel, set `HIPPIUS_BUCKET` and put the sub token in `HIPPIUS_ACCESS_KEY_ID` and `HIPPIUS_SECRET_ACCESS_KEY`. For the first deploy, also put the master token in `HIPPIUS_SETUP_ACCESS_KEY_ID` and `HIPPIUS_SETUP_SECRET_ACCESS_KEY`. Each deploy then creates the bucket if it is missing, applies `scripts/cors.json` and reads it back; the build log shows a line that starts with `Hippius:`. After a deploy that shows `CORS confirmed`, you can delete the two setup variables.
 
 3. In Vercel, add `dubbit.pinkbunny.app` under Project Settings > Domains. The pinkbunny.app zone already uses Vercel DNS on the same account, so no DNS record is needed.
 
