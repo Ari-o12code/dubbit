@@ -1,22 +1,11 @@
 {
   "CORSRules": [
     {
-      "AllowedOrigins": [
-        "https://dubbit.pinkbunny.app",
-        "https://dubbit-ten.vercel.app",
-        "http://localhost:3000"
-      ],
-      "AllowedMethods": [
-        "PUT",
-        "GET"
-      ],
-      "AllowedHeaders": [
-        "*"
-      ],
+      "AllowedOrigins": ["https://dubbit.pinkbunny.app", "https://dubbit-ten.vercel.app"],
+      "AllowedMethods": ["PUT"],
+      "AllowedHeaders": ["content-type"],
       "MaxAgeSeconds": 3000,
-      "ExposeHeaders": [
-        "ETag"
-      ]
+      "ExposeHeaders": ["ETag"]
     }
   ]
 }

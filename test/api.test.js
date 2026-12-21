@@ -15,7 +15,8 @@ test("upload signs the exact size and a short-lived PUT", async () => {
   assert.match(out.key, /^uploads\/[0-9a-f-]{36}\.mp4$/);
   assert.equal(put.searchParams.get("X-Amz-SignedHeaders"), "content-length;host");
   assert.equal(put.searchParams.get("X-Amz-Expires"), "900");
-  assert.equal(new URL(out.getUrl).searchParams.get("X-Amz-Expires"), "86400");
+  assert.equal(out.getUrl, undefined);
+  assert.match(out.ticket, /^\d+\.[\w-]+$/);
 });
 
 test("upload refuses big files, odd types and missing storage", async () => {
@@ -64,7 +65,8 @@ test("compress only accepts our own upload keys", async () => {
   const deps = { env: { ...env, VIDAIO_API_KEY: "v" } };
   await assert.rejects(runCompress("POST", { key: "../secret.mp4" }, {}, deps), /unknown upload/);
   let sent;
-  const out = await runCompress("POST", { key: "uploads/123e4567-e89b-12d3-a456-426614174000.mp4" }, {}, {
+  const up = await createUpload({ ext: "mp4", size: 10 }, env);
+  const out = await runCompress("POST", { key: up.key, ticket: up.ticket }, {}, {
     ...deps,
     cfg: { baseUrl: "https://v.test", apiKey: "v", startPath: "/compression", statusPath: "/compression/{id}" },
     fetchImpl: async (u, init) => ((sent = JSON.parse(init.body)), new Response('{"task_id":"t9"}')),

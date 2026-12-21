@@ -43,6 +43,14 @@ Limits: 500 MB and 15 minutes per video.
    npm run dev
    ```
 
+## Privacy and safety
+
+- Speech is transcribed in the browser. Only subtitle text goes to Kitani and Chutes.
+- Uploads go to a private bucket through a 15-minute signed link. The page deletes the upload when its run ends, and `/api/cleanup` (daily cron, plus a check on new uploads) removes anything older than 2 hours.
+- Each upload and compression job comes with a signed ticket, so one visitor can't start, read or delete another visitor's job.
+- API calls from other sites are refused. Visitors see plain messages; the real cause is logged with the service and status code only.
+- Dependencies are pinned in `package-lock.json` and installed with `npm ci`.
+
 ## Speech model files
 
 The browser worker `public/js/asr-worker.js` is built from `src/asr-worker.js` with Transformers.js 4.3.2, and the ONNX Runtime files it loads are copied to `public/ort/`. Vercel runs this step on each deploy through `npm run build`. Run it once before local development:

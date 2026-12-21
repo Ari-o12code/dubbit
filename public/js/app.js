@@ -229,6 +229,11 @@ function transcribe(samples, language, s) {
   });
 }
 
+function removeUpload(target) {
+  const q = `key=${encodeURIComponent(target.key)}&ticket=${encodeURIComponent(target.ticket)}`;
+  fetch(`/api/upload?${q}`, { method: "DELETE" }).catch(() => {});
+}
+
 function upload(f, s) {
   const ext = f.name.split(".").pop().toLowerCase();
   return api("/api/upload", { kind: "source", ext, size: f.size }).then((r) => r.json()).then(
@@ -244,11 +249,11 @@ function upload(f, s) {
   );
 }
 
-async function compress(key, s) {
-  const { id } = await (await api("/api/compress", { key, level: "High" })).json();
+async function compress(target, s) {
+  const { id, ticket } = await (await api("/api/compress", { key: target.key, ticket: target.ticket, level: "High" })).json();
   for (let i = 0; i < 180; i++) {
     await new Promise((r) => setTimeout(r, 5000));
-    const st = await (await api(`/api/compress?id=${encodeURIComponent(id)}`)).json();
+    const st = await (await api(`/api/compress?id=${encodeURIComponent(id)}&ticket=${encodeURIComponent(ticket)}`)).json();
     s.note(st.state);
     if (st.done) {
       if (st.state !== "completed") throw new Error(st.error || "The compressed copy isn't available right now.");
@@ -349,16 +354,23 @@ async function run() {
     const up = step("Upload to Hippius storage (SN75)").start();
     const stored = await optional(up, () => using("storage", () => upload(file, up)));
     if (stored.ok) up.done();
-    if (!want.compress) return;
+    try {
+      if (want.compress) await compressStep(stored);
+    } finally {
+      if (stored.ok) removeUpload(stored.value);
+    }
+  })();
+
+  async function compressStep(stored) {
     const c = step("Compress a light copy with Vidaio (SN85)").start();
     if (!stored.ok) return c.skip("Skipped, because the upload didn't finish.");
     if (duration > COMPRESS_MAX_SECONDS) return c.skip("Skipped, the compressed copy takes videos up to 10 minutes.");
-    const made = await optional(c, () => using("compress", () => compress(stored.value.key, c)));
+    const made = await optional(c, () => using("compress", () => compress(stored.value, c)));
     if (made.ok) {
       c.done();
       addDownload("Compressed video (AV1)", made.value);
     }
-  })();
+  }
 
   let cur;
   try {

@@ -2,12 +2,16 @@ import { handler, readJson, HttpError } from "../lib/server.js";
 import { UpstreamError } from "../lib/http.js";
 import { storageConfig, isStorageConfigured, signedUrl } from "../lib/storage.js";
 import { startCompression, taskStatus } from "../lib/vidaio.js";
-
-const KEY = /^uploads\/[0-9a-f-]{36}\.(mp4|mov|m4v|webm)$/;
+import { ticketKey, sign, verify } from "../lib/ticket.js";
+import { KEY, TICKET_TTL } from "./upload.js";
 
 export async function runCompress(method, body, query, { env = process.env, ...deps } = {}) {
+  const cfg = storageConfig(env);
+  const secret = ticketKey(env);
+  if (!isStorageConfigured(cfg) || !secret) throw new UpstreamError("Hippius", 503, "Hippius is not configured");
   if (method === "GET") {
     const id = String(query.id || "");
+    if (!verify(secret, "task", id, query.ticket)) throw new HttpError(403, "not your task");
     const st = await taskStatus(id, deps);
     if (st.error) {
       console.error(`Vidaio task failed: ${st.error.slice(0, 200)}`);
@@ -15,11 +19,12 @@ export async function runCompress(method, body, query, { env = process.env, ...d
     }
     return st;
   }
-  const cfg = storageConfig(env);
-  if (!isStorageConfigured(cfg)) throw new UpstreamError("Hippius", 503, "Hippius is not configured");
-  if (!KEY.test(String(body.key || ""))) throw new HttpError(400, "unknown upload");
+  const key = String(body.key || "");
+  if (!KEY.test(key)) throw new HttpError(400, "unknown upload");
+  if (!verify(secret, "upload", key, body.ticket)) throw new HttpError(403, "not your upload");
   const level = ["Low", "Medium", "High"].includes(body.level) ? body.level : "High";
-  return startCompression(signedUrl(cfg, "GET", body.key, 21600), { level, idempotencyKey: body.key, ...deps });
+  const { id } = await startCompression(signedUrl(cfg, "GET", key, TICKET_TTL), { level, idempotencyKey: key, ...deps });
+  return { id, ticket: sign(secret, "task", id, 3 * 60 * 60) };
 }
 
 export default handler({

@@ -10,5 +10,11 @@
     "test": "node --test test/*.test.js",
     "dev": "node scripts/dev.js",
     "build": "sh scripts/vendor.sh && node scripts/setup-storage.mjs"
+  },
+  "devDependencies": {
+    "@huggingface/transformers": "4.3.2",
+    "esbuild": "0.25.12",
+    "@ffmpeg/core": "0.12.10",
+    "@expo-google-fonts/montserrat": "0.4.2"
   }
 }
