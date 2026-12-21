@@ -5,3 +5,5 @@ node_modules/
 *.log
 public/js/asr-worker.js
 public/ort/
+public/ffmpeg/
+public/fonts/Montserrat-SemiBold.ttf

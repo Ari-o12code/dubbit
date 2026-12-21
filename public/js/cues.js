@@ -92,9 +92,9 @@ function assEscape(text) {
   return text.replace(/\\/g, "\\\\").replace(/[{}]/g, "").replace(/\n/g, "\\N");
 }
 
-export function toAss(cues, { width = 1080, height = 1920, font = "Inter SemiBold" } = {}) {
-  const size = Math.round(height * 0.029);
-  const margin = Math.round(height * 0.088);
+export function toAss(cues, { width = 1080, height = 1920, font = "Montserrat SemiBold" } = {}) {
+  const size = Math.round(Math.min(width, height) * 0.052);
+  const margin = Math.round(height * (height > width ? 0.088 : 0.06));
   const head = [
     "[Script Info]",
     "ScriptType: v4.00+",

@@ -6,7 +6,7 @@ const root = resolve("public");
 const routes = ["status", "upload", "translate", "speak", "compress"];
 const types = {
   ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css",
-  ".json": "application/json", ".svg": "image/svg+xml", ".wasm": "application/wasm", ".woff2": "font/woff2",
+  ".json": "application/json", ".svg": "image/svg+xml", ".wasm": "application/wasm", ".woff2": "font/woff2", ".ttf": "font/ttf",
 };
 
 createServer(async (req, res) => {
