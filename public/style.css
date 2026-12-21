@@ -126,6 +126,8 @@ button.primary:disabled { background: #3b2330; color: var(--muted); cursor: not-
 .steps li.active::before { background: var(--pink-hi); }
 .steps li.done::before { background: var(--ok); }
 .steps li.failed::before { background: var(--bad); }
+.steps li.skipped::before { background: transparent; border: 2px solid var(--muted); width: 8px; height: 8px; }
+.steps li.skipped .note { color: var(--muted); }
 .steps .note { color: var(--muted); font-size: 13px; text-align: right; }
 .keep { margin: -4px 0 16px; padding: 10px 12px; border-radius: 10px; background: var(--pink-soft); color: var(--ink); font-size: 14px; }
 .bar { grid-column: 2 / 4; height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; }

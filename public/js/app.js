@@ -4,6 +4,7 @@ import { decodeToMono16k, findWindows, wordsFromChunks, encodeWav, formatBytes, 
 import { decodeClip, renderDub } from "./mix.js";
 import { muxPlan } from "./video.js";
 import { voiceFor } from "./voices.js";
+import { optional, inLanes } from "./flow.js";
 
 const MAX_BYTES = 500 * 1024 * 1024;
 const MAX_SECONDS = 15 * 60;
@@ -146,7 +147,8 @@ function step(label) {
     note(t) { note.textContent = t; return this; },
     progress(f) { bar.classList.remove("hidden"); fill.style.width = `${Math.round(f * 100)}%`; return this; },
     done(t = "") { li.className = "done"; bar.classList.add("hidden"); note.textContent = t; return this; },
-    fail(t) { li.className = "failed"; note.textContent = t; return this; },
+    fail(t) { li.className = "failed"; bar.classList.add("hidden"); note.textContent = t; return this; },
+    skip(t) { li.className = "skipped"; bar.classList.add("hidden"); note.textContent = t; return this; },
   };
 }
 
@@ -234,8 +236,9 @@ function upload(f, s) {
       const xhr = new XMLHttpRequest();
       xhr.open("PUT", target.putUrl);
       xhr.upload.onprogress = (e) => e.lengthComputable && s.progress(e.loaded / e.total);
-      xhr.onload = () => (xhr.status < 300 ? resolve(target) : reject(new Error(`upload failed (${xhr.status})`)));
-      xhr.onerror = () => reject(new Error("upload failed"));
+      const down = () => reject(new Error("Online storage isn't available right now."));
+      xhr.onload = () => (xhr.status < 300 ? resolve(target) : down());
+      xhr.onerror = down;
       xhr.send(f);
     })
   );
@@ -248,27 +251,21 @@ async function compress(key, s) {
     const st = await (await api(`/api/compress?id=${encodeURIComponent(id)}`)).json();
     s.note(st.state);
     if (st.done) {
-      if (st.state !== "completed") throw new Error(st.error || st.state);
+      if (st.state !== "completed") throw new Error(st.error || "The compressed copy isn't available right now.");
       return st.downloadUrl;
     }
   }
-  throw new Error("compression is taking too long");
+  throw new Error("The compressed copy took too long, so it was skipped.");
 }
 
 async function voiceLines(cues, voice, lang, s) {
-  const clips = new Array(cues.length);
-  let next = 0;
   let done = 0;
-  async function lane() {
-    while (next < cues.length) {
-      const i = next++;
-      const res = await api("/api/speak", { text: cues[i].text, voice, lang });
-      clips[i] = await decodeClip(await res.arrayBuffer());
-      s.note(`${++done} of ${cues.length} lines`).progress(done / cues.length);
-    }
-  }
-  await Promise.all(Array.from({ length: Math.min(SPEAK_CONCURRENCY, cues.length) }, lane));
-  return clips;
+  return inLanes(cues, SPEAK_CONCURRENCY, async (cue) => {
+    const res = await api("/api/speak", { text: cue.text, voice, lang });
+    const clip = await decodeClip(await res.arrayBuffer());
+    s.note(`${++done} of ${cues.length} lines`).progress(done / cues.length);
+    return clip;
+  });
 }
 
 function blobUrl(content, type) {
@@ -350,59 +347,65 @@ async function run() {
   const side = (async () => {
     if (!want.storage) return;
     const up = step("Upload to Hippius storage (SN75)").start();
-    let target;
-    try {
-      target = await using("storage", () => upload(file, up));
-      up.done();
-    } catch (err) {
-      return up.fail(err.message);
-    }
+    const stored = await optional(up, () => using("storage", () => upload(file, up)));
+    if (stored.ok) up.done();
     if (!want.compress) return;
     const c = step("Compress a light copy with Vidaio (SN85)").start();
-    if (duration > COMPRESS_MAX_SECONDS) return c.done("skipped, Vidaio takes up to 10 minutes");
-    try {
-      const link = await using("compress", () => compress(target.key, c));
+    if (!stored.ok) return c.skip("Skipped, because the upload didn't finish.");
+    if (duration > COMPRESS_MAX_SECONDS) return c.skip("Skipped, the compressed copy takes videos up to 10 minutes.");
+    const made = await optional(c, () => using("compress", () => compress(stored.value.key, c)));
+    if (made.ok) {
       c.done();
-      addDownload("Compressed video (AV1)", link);
-    } catch (err) {
-      c.fail(err.message);
+      addDownload("Compressed video (AV1)", made.value);
     }
   })();
 
+  let cur;
   try {
-    const a = step("Pull out the audio").start();
-    const samples = await decodeToMono16k(file, (t) => a.note(t));
+    const a = (cur = step("Pull out the audio").start());
+    const samples = await decodeToMono16k(file, (t) => a.note(t)).catch(() => {
+      throw new Error("This browser couldn't read the sound in this video.");
+    });
     a.done(`${formatBytes(samples.length * 2)} of speech audio instead of ${formatBytes(file.size)} of video`);
 
-    const t = step("Transcribe on this device").start();
+    const t = (cur = step("Transcribe on this device").start());
     const words = await transcribe(samples, source, t);
     const cues = buildCues([{ words }], duration);
-    if (!cues.length) throw Object.assign(new Error("no speech found"), { step: t });
+    if (!cues.length) throw new Error("No speech was found in this video.");
     t.done(`${cues.length} lines`);
 
-    const tr = step("Translate with Kitani (SN132)").start();
+    const tr = (cur = step("Translate with Kitani (SN132)").start());
     const translated = await using("translate", async () => (await (await api("/api/translate", { cues, target: lang, source })).json()).cues);
     tr.done();
 
     let dubUrl = null;
     let dubWav = null;
+    cur = null;
     if (want.speech) {
       const v = step("Voice the dub with Chutes (SN64)").start();
-      const clips = await using("speech", () => voiceLines(translated, els.voice.value, lang, v));
-      v.done();
-      const m = step("Mix the dubbed track").start();
-      const plan = planDub(translated, clips.map((c) => c.duration), duration);
-      const out = await renderDub({ duration, plan, clips, bed: samples, bedRate: SAMPLE_RATE });
-      dubWav = encodeWav(out.samples, out.rate);
-      dubUrl = blobUrl(dubWav, "audio/wav");
-      const tight = plan.filter((p) => p.overflow).length;
-      m.done(tight ? `${tight} lines run long` : "");
+      const voiced = await optional(v, () => using("speech", () => voiceLines(translated, els.voice.value, lang, v)));
+      if (voiced.ok) {
+        v.done();
+        const m = step("Mix the dubbed track").start();
+        const mixed = await optional(m, async () => {
+          const plan = planDub(translated, voiced.value.map((c) => c.duration), duration);
+          const out = await renderDub({ duration, plan, clips: voiced.value, bed: samples, bedRate: SAMPLE_RATE });
+          return { plan, wav: encodeWav(out.samples, out.rate) };
+        });
+        if (mixed.ok) {
+          dubWav = mixed.value.wav;
+          dubUrl = blobUrl(dubWav, "audio/wav");
+          const tight = mixed.value.plan.filter((p) => p.overflow).length;
+          m.done(tight ? `${tight} lines run long` : "");
+        }
+      }
     }
     last = { cues: translated, lang, dubWav };
     showResult(translated, dubUrl, lang);
   } catch (err) {
-    for (const li of els.steps.querySelectorAll("li.active")) li.className = "failed";
-    step("Stopped").fail(err.message);
+    const msg = err?.message || "Something went wrong.";
+    if (cur) cur.fail(msg);
+    else step("Stopped").fail(msg);
     els.start.textContent = "Try again";
   } finally {
     els.start.disabled = false;

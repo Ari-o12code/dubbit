@@ -114,3 +114,34 @@ test("handler rate limits per address", async () => {
 test("HttpError keeps its status", () => {
   assert.equal(new HttpError(413, "x").status, 413);
 });
+
+test("visitors see plain wording while the log keeps the cause", async () => {
+  const { handler } = await import("../lib/server.js");
+  const { UpstreamError } = await import("../lib/http.js");
+  const logged = [];
+  const orig = console.error;
+  console.error = (m) => logged.push(m);
+  const call = async (err) => {
+    const res = { headersSent: false, headers: {}, setHeader(k, v) { this.headers[k] = v; }, end(b) { this.body = JSON.parse(b); } };
+    await handler({ methods: ["POST"], limit: 100, run: async function t() { throw err; } })({ method: "POST", headers: {}, socket: {} }, res);
+    return res;
+  };
+  try {
+    const cases = [
+      [new UpstreamError("Chutes", 402, "Chutes needs a balance top-up"), 503, "The dubbed voice isn't available right now."],
+      [new UpstreamError("Kitani", 401, "Kitani rejected the API key"), 503, "Translation isn't available right now."],
+      [new UpstreamError("Hippius", 503, "Hippius is not configured"), 503, "Online storage isn't available right now."],
+      [new UpstreamError("Vidaio", 429, "Vidaio is rate limiting requests"), 429, "The compressed copy is busy right now. Try again in a minute."],
+      [new UpstreamError("Kitani", 422, "Kitani returned a translation that did not line up"), 422, "Translation didn't come out right. Please try again."],
+    ];
+    for (const [err, status, text] of cases) {
+      const res = await call(err);
+      assert.equal(res.statusCode, status);
+      assert.equal(res.body.error, text);
+      assert.doesNotMatch(res.body.error, /key|balance|top-up|credit|account|configured/i);
+    }
+    assert.equal(logged[0], "Chutes 402: Chutes needs a balance top-up");
+  } finally {
+    console.error = orig;
+  }
+});
