@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createUpload } from "../api/upload.js";
 import { runTranslate } from "../api/translate.js";
 import { runSpeak } from "../api/speak.js";
+import { runVoices } from "../api/voices.js";
 import { runCompress } from "../api/compress.js";
 import { serviceStatus } from "../api/status.js";
 import { handler, HttpError } from "../lib/server.js";
@@ -46,11 +47,27 @@ test("translate names both languages to the model", async () => {
   assert.equal(out.cues[0].text, "Salut.");
 });
 
-test("speak limits length and falls back to a known voice", async () => {
+test("speak limits length and falls back to the default voice", async () => {
   await assert.rejects(runSpeak({ text: "" }), /1 to 600/);
-  let body;
-  await runSpeak({ text: "Bonjour", voice: "evil" }, { cfg: { baseUrl: "https://s.test", apiKey: "k" }, fetchImpl: async (u, i) => ((body = JSON.parse(i.body)), new Response("x")) });
-  assert.equal(body.voice, "alloy");
+  const bodies = [];
+  const deps = { cfg: { baseUrl: "https://s.test", apiKey: "k", voice: "v1" }, fetchImpl: async (u, i) => (bodies.push(JSON.parse(i.body)), new Response("x")) };
+  await runSpeak({ text: "Bonjour", voice: "../evil" }, deps);
+  await runSpeak({ text: "Bonjour", voice: "hpp4J3VqNfWAUOO0d1Us" }, deps);
+  assert.equal(bodies[0].voice, "v1");
+  assert.equal(bodies[1].voice, "hpp4J3VqNfWAUOO0d1Us");
+});
+
+test("voice list keeps safe ids and is cached", async () => {
+  let calls = 0;
+  const deps = {
+    cfg: { baseUrl: "https://s.test", apiKey: "k" },
+    fetchImpl: async () => (calls++, Response.json({ voices: [{ voice_id: "abc_1", name: "Ada" }, { voice_id: "<x>", name: "bad" }] })),
+  };
+  const first = await runVoices(deps, 1_000);
+  const second = await runVoices(deps, 2_000);
+  assert.deepEqual(first, [{ id: "abc_1", name: "Ada" }]);
+  assert.equal(second, first);
+  assert.equal(calls, 1);
 });
 
 test("compress only accepts our own upload keys", async () => {

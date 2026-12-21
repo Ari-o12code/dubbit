@@ -43,10 +43,11 @@ test("Vidaio status reads completion and rejects odd ids", async () => {
 test("Soren speech posts OpenAI-format JSON", async () => {
   let body;
   const buf = await speak("Bonjour", {
+    voice: "v1",
     cfg: { baseUrl: "https://soren.test/v1", apiKey: "sk", model: "" },
     fetchImpl: async (url, init) => ((body = JSON.parse(init.body)), new Response(new Uint8Array([1, 2, 3]))),
   });
   assert.equal(buf.length, 3);
   assert.equal(body.input, "Bonjour");
-  assert.equal(body.voice, "alloy");
+  assert.equal(body.voice, "v1");
 });

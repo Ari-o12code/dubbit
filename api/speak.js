@@ -1,13 +1,12 @@
 import { handler, readJson, HttpError } from "../lib/server.js";
-import { speak } from "../lib/tts.js";
-
-const VOICES = new Set(["alloy", "echo", "fable", "onyx", "nova", "shimmer"]);
+import { speak, sorenConfig, VOICE_ID } from "../lib/tts.js";
 
 export async function runSpeak(body, deps = {}) {
   const text = String(body.text ?? "").trim();
   if (!text || text.length > 600) throw new HttpError(400, "each line must be 1 to 600 characters");
-  const voice = VOICES.has(body.voice) ? body.voice : "alloy";
-  return speak(text, { voice, format: "mp3", ...deps });
+  const cfg = deps.cfg || sorenConfig();
+  const voice = VOICE_ID.test(String(body.voice ?? "")) ? body.voice : cfg.voice || undefined;
+  return speak(text, { voice, format: "mp3", ...deps, cfg });
 }
 
 export default handler({
