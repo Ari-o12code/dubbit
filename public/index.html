@@ -14,10 +14,10 @@
     <h1>Hear any video in <em>your language</em></h1>
     <p>Translated subtitles and a dubbed voice, built on Bittensor subnets.</p>
     <ul class="subnets" id="subnets" aria-label="Subnets">
-      <li data-key="translate">Kitani SN132</li>
-      <li data-key="speech">Soren SN84</li>
-      <li data-key="storage">Hippius SN75</li>
-      <li data-key="compress">Vidaio SN85</li>
+      <li data-key="translate"><a href="https://kitani.ai/" target="_blank" rel="noopener noreferrer">Kitani SN132</a></li>
+      <li data-key="speech"><a href="https://sorenlabs.io/" target="_blank" rel="noopener noreferrer">Soren SN84</a></li>
+      <li data-key="storage"><a href="https://hippius.com/" target="_blank" rel="noopener noreferrer">Hippius SN75</a></li>
+      <li data-key="compress"><a href="https://vidaio.io/" target="_blank" rel="noopener noreferrer">Vidaio SN85</a></li>
     </ul>
   </header>
 
@@ -35,14 +35,12 @@
         <label>Translate to
           <select id="target"></select>
         </label>
-        <label>Voice
-          <select id="voice">
-            <option value="alloy">Alloy</option><option value="nova">Nova</option>
-            <option value="onyx">Onyx</option><option value="shimmer">Shimmer</option>
-          </select>
+        <label id="voiceField" hidden>Voice
+          <select id="voice"></select>
         </label>
       </div>
       <button id="start" class="primary" disabled>Translate video</button>
+      <p class="muted small" id="prep" aria-live="polite"></p>
     </section>
 
     <section class="card hidden" id="progress">

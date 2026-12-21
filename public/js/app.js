@@ -10,8 +10,8 @@ const SPEAK_CONCURRENCY = 3;
 
 const $ = (id) => document.getElementById(id);
 const els = {
-  file: $("file"), drop: $("drop"), source: $("source"), target: $("target"), voice: $("voice"),
-  start: $("start"), progress: $("progress"), steps: $("steps"), keepOpen: $("keepOpen"),
+  file: $("file"), drop: $("drop"), source: $("source"), target: $("target"), voice: $("voice"), voiceField: $("voiceField"),
+  start: $("start"), progress: $("progress"), steps: $("steps"), keepOpen: $("keepOpen"), prep: $("prep"),
   result: $("result"), video: $("video"), dub: $("dub"), useDub: $("useDub"),
   downloads: $("downloads"), lines: $("lines"),
 };
@@ -49,6 +49,18 @@ async function init() {
   }
   els.target.value = "fr";
   for (const li of document.querySelectorAll("#subnets li")) li.classList.toggle("on", Boolean(status[li.dataset.key]));
+  els.voiceField.hidden = !status.speech;
+  if (status.speech) loadVoices();
+}
+
+async function loadVoices() {
+  try {
+    const { voices } = await (await api("/api/voices")).json();
+    els.voice.replaceChildren();
+    for (const v of voices) option(els.voice, v.id, v.name || v.id);
+  } catch {
+    els.voiceField.hidden = true;
+  }
 }
 
 function pick(f) {
@@ -67,6 +79,7 @@ function pick(f) {
     }
     els.drop.querySelector(".drop-title").textContent = f.name;
     els.start.disabled = false;
+    speechModel();
   };
   probe.onerror = () => alert("This browser can't read that video.");
   probe.src = URL.createObjectURL(f);
@@ -101,34 +114,68 @@ function step(label) {
 const START_LIMIT = 60_000;
 const IDLE_LIMIT = 120_000;
 
+let asr = null;
+
+// Starts the speech model as soon as a video is picked, so the download overlaps the other steps.
+function speechModel() {
+  if (asr) return asr;
+  const worker = new Worker("/js/asr-worker.js", { type: "module" });
+  const m = { worker, ready: false, listener: null, model: null };
+  const send = (data) => {
+    if (data.type === "ready") m.ready = true;
+    if (data.type === "model") m.model = data;
+    m.listener?.(data);
+    if (!m.listener) showPrep(data);
+  };
+  worker.onmessage = ({ data }) => send(data);
+  worker.onerror = (e) => {
+    e.preventDefault();
+    send({ type: "error", message: `the speech model couldn't load (${e.message || "network or browser error"}). Try again.` });
+  };
+  worker.onmessageerror = () => send({ type: "error", message: "the speech model sent an unreadable reply. Try again." });
+  worker.postMessage({ type: "warm" });
+  asr = m;
+  return m;
+}
+
+function dropModel() {
+  asr?.worker.terminate();
+  asr = null;
+}
+
+function modelNote(data) {
+  return `Downloading the speech model, first time only: ${Math.round((data.loaded / data.total) * 100)}% of ${formatBytes(data.total)}`;
+}
+
+function showPrep(data) {
+  if (data.type === "model") els.prep.textContent = modelNote(data);
+  if (data.type === "ready") els.prep.textContent = "Speech model ready.";
+  if (data.type === "error") { els.prep.textContent = ""; dropModel(); }
+}
+
 function transcribe(samples, language, s) {
   return new Promise((resolve, reject) => {
     const windows = findWindows(samples);
-    const worker = new Worker("/js/asr-worker.js", { type: "module" });
+    const m = speechModel();
     const words = [];
     let timer;
     const stop = (err, value) => {
       clearTimeout(timer);
-      worker.terminate();
+      m.listener = null;
+      if (err) dropModel();
       err ? reject(err) : resolve(value);
     };
     const watch = (ms, msg) => {
       clearTimeout(timer);
       timer = setTimeout(() => stop(new Error(msg)), ms);
     };
-    watch(START_LIMIT, "the speech model didn't start. Check your connection and try again.");
-    worker.onerror = (e) => {
-      e.preventDefault();
-      stop(new Error(`the speech model couldn't load (${e.message || "network or browser error"}). Try again.`));
-    };
-    worker.onmessageerror = () => stop(new Error("the speech model sent an unreadable reply. Try again."));
-    worker.onmessage = ({ data }) => {
+    if (m.ready) watch(IDLE_LIMIT, "transcription stopped responding. Try again.");
+    else watch(START_LIMIT, "the speech model didn't start. Check your connection and try again.");
+    if (m.model && !m.ready) s.note(modelNote(m.model)).progress(m.model.loaded / m.model.total);
+    m.listener = (data) => {
       watch(IDLE_LIMIT, "transcription stopped responding. Check your connection and try again.");
       if (data.type === "stage") s.note(data.text);
-      if (data.type === "model") {
-        s.note(`Downloading the speech model, first time only: ${Math.round((data.loaded / data.total) * 100)}% of ${formatBytes(data.total)}`)
-          .progress(data.loaded / data.total);
-      }
+      if (data.type === "model") s.note(modelNote(data)).progress(data.loaded / data.total);
       if (data.type === "window") {
         const w = windows[data.index];
         words.push(...wordsFromChunks(data.chunks, w.start, w.end));
@@ -137,7 +184,7 @@ function transcribe(samples, language, s) {
       if (data.type === "done") stop(null, words);
       if (data.type === "error") stop(new Error(data.message));
     };
-    worker.postMessage({ samples, windows: windows.map(({ from, to }) => ({ from, to })), language });
+    m.worker.postMessage({ samples, windows: windows.map(({ from, to }) => ({ from, to })), language });
   });
 }
 
