@@ -11,7 +11,7 @@ const SPEAK_CONCURRENCY = 3;
 const $ = (id) => document.getElementById(id);
 const els = {
   file: $("file"), drop: $("drop"), source: $("source"), target: $("target"), voice: $("voice"),
-  start: $("start"), services: $("services"), progress: $("progress"), steps: $("steps"),
+  start: $("start"), progress: $("progress"), steps: $("steps"),
   result: $("result"), video: $("video"), dub: $("dub"), useDub: $("useDub"),
   downloads: $("downloads"), lines: $("lines"),
 };
@@ -48,10 +48,7 @@ async function init() {
     option(els.target, code, name);
   }
   els.target.value = "fr";
-  const missing = [["translate", "translation"], ["speech", "voice"], ["storage", "storage"], ["compress", "compression"]]
-    .filter(([k]) => !status[k]).map(([, n]) => n);
   for (const li of document.querySelectorAll("#subnets li")) li.classList.toggle("on", Boolean(status[li.dataset.key]));
-  els.services.textContent = missing.length ? `Not set up on this server yet: ${missing.join(", ")}.` : "";
 }
 
 function pick(f) {
