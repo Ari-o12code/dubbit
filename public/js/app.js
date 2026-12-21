@@ -11,7 +11,7 @@ const SPEAK_CONCURRENCY = 3;
 const $ = (id) => document.getElementById(id);
 const els = {
   file: $("file"), drop: $("drop"), source: $("source"), target: $("target"), voice: $("voice"),
-  start: $("start"), progress: $("progress"), steps: $("steps"),
+  start: $("start"), progress: $("progress"), steps: $("steps"), keepOpen: $("keepOpen"),
   result: $("result"), video: $("video"), dub: $("dub"), useDub: $("useDub"),
   downloads: $("downloads"), lines: $("lines"),
 };
@@ -98,20 +98,44 @@ function step(label) {
   };
 }
 
+const START_LIMIT = 60_000;
+const IDLE_LIMIT = 120_000;
+
 function transcribe(samples, language, s) {
   return new Promise((resolve, reject) => {
     const windows = findWindows(samples);
-    const worker = new Worker("/js/worker.js", { type: "module" });
+    const worker = new Worker("/js/asr-worker.js", { type: "module" });
     const words = [];
+    let timer;
+    const stop = (err, value) => {
+      clearTimeout(timer);
+      worker.terminate();
+      err ? reject(err) : resolve(value);
+    };
+    const watch = (ms, msg) => {
+      clearTimeout(timer);
+      timer = setTimeout(() => stop(new Error(msg)), ms);
+    };
+    watch(START_LIMIT, "the speech model didn't start. Check your connection and try again.");
+    worker.onerror = (e) => {
+      e.preventDefault();
+      stop(new Error(`the speech model couldn't load (${e.message || "network or browser error"}). Try again.`));
+    };
+    worker.onmessageerror = () => stop(new Error("the speech model sent an unreadable reply. Try again."));
     worker.onmessage = ({ data }) => {
-      if (data.type === "model") s.note(`Loading the speech model, ${Math.round((data.loaded / data.total) * 100)}%`);
+      watch(IDLE_LIMIT, "transcription stopped responding. Check your connection and try again.");
+      if (data.type === "stage") s.note(data.text);
+      if (data.type === "model") {
+        s.note(`Downloading the speech model, first time only: ${Math.round((data.loaded / data.total) * 100)}% of ${formatBytes(data.total)}`)
+          .progress(data.loaded / data.total);
+      }
       if (data.type === "window") {
         const w = windows[data.index];
         words.push(...wordsFromChunks(data.chunks, w.start, w.end));
         s.note(`${data.index + 1} of ${data.count} parts`).progress((data.index + 1) / data.count);
       }
-      if (data.type === "done") { worker.terminate(); resolve(words); }
-      if (data.type === "error") { worker.terminate(); reject(new Error(data.message)); }
+      if (data.type === "done") stop(null, words);
+      if (data.type === "error") stop(new Error(data.message));
     };
     worker.postMessage({ samples, windows: windows.map(({ from, to }) => ({ from, to })), language });
   });
@@ -217,8 +241,13 @@ function syncDub() {
   els.useDub.onchange = () => { v.muted = Boolean(on()); if (on() && !v.paused) { align(); a.play(); } else a.pause(); };
 }
 
+const warnLeave = (e) => { e.preventDefault(); e.returnValue = ""; };
+
 async function run() {
   els.start.disabled = true;
+  els.start.textContent = "Translate video";
+  els.keepOpen.classList.remove("hidden");
+  window.addEventListener("beforeunload", warnLeave);
   els.progress.classList.remove("hidden");
   els.result.classList.add("hidden");
   els.steps.replaceChildren();
@@ -273,10 +302,14 @@ async function run() {
     }
     showResult(translated, dubUrl, lang);
   } catch (err) {
+    for (const li of els.steps.querySelectorAll("li.active")) li.className = "failed";
     step("Stopped").fail(err.message);
+    els.start.textContent = "Try again";
   } finally {
     els.start.disabled = false;
     await side;
+    window.removeEventListener("beforeunload", warnLeave);
+    els.keepOpen.classList.add("hidden");
   }
 }
 
