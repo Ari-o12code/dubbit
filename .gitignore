@@ -3,3 +3,5 @@ node_modules/
 .env.local
 .vercel/
 *.log
+public/js/asr-worker.js
+public/ort/

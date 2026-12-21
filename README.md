@@ -47,6 +47,16 @@ Limits: 500 MB and 15 minutes per video.
    npm run dev
    ```
 
+## Speech model files
+
+The browser worker `public/js/asr-worker.js` is built from `src/asr-worker.js` with Transformers.js 4.3.2, and the ONNX Runtime files it loads are copied to `public/ort/`. Vercel runs this step on each deploy through `npm run build`. Run it once before local development:
+
+```
+npm run build
+```
+
+The Whisper model downloads from Hugging Face on first use, and the browser caches it.
+
 ## Tests
 
 ```

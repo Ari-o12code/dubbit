@@ -4,7 +4,10 @@ import { extname, join, normalize, resolve } from "node:path";
 
 const root = resolve("public");
 const routes = ["status", "upload", "translate", "speak", "compress"];
-const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json" };
+const types = {
+  ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css",
+  ".json": "application/json", ".svg": "image/svg+xml", ".wasm": "application/wasm", ".woff2": "font/woff2",
+};
 
 createServer(async (req, res) => {
   const url = new URL(req.url, "http://localhost");
