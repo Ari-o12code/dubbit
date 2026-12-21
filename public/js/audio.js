@@ -96,3 +96,10 @@ export async function decodeToMono16k(file, onStage = () => {}) {
   const rendered = await off.startRendering();
   return rendered.getChannelData(0).slice();
 }
+
+export function formatBytes(bytes) {
+  const kb = bytes / 1024;
+  if (kb < 1024) return `${Math.max(1, Math.round(kb))} KB`;
+  const mb = kb / 1024;
+  return `${mb < 10 ? Number(mb.toFixed(1)) : Math.round(mb)} MB`;
+}

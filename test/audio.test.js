@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { findWindows, wordsFromChunks, encodeWav } from "../public/js/audio.js";
+import { findWindows, wordsFromChunks, encodeWav, formatBytes } from "../public/js/audio.js";
 
 function tone(seconds, sr, silentAt = []) {
   const x = new Float32Array(seconds * sr);
@@ -43,4 +43,12 @@ test("WAV header describes 16-bit mono PCM", () => {
   assert.equal(v.getUint16(34, true), 16);
   assert.equal(v.getInt16(46, true), 32767);
   assert.equal(v.getInt16(48, true), -32768);
+});
+
+test("sizes under 1 MB show in KB, never 0", () => {
+  assert.equal(formatBytes(180 * 1024), "180 KB");
+  assert.equal(formatBytes(10), "1 KB");
+  assert.equal(formatBytes(3 * 1024 * 1024), "3 MB");
+  assert.equal(formatBytes(2.5 * 1024 * 1024), "2.5 MB");
+  assert.equal(formatBytes(120 * 1024 * 1024), "120 MB");
 });

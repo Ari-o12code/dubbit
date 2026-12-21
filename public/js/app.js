@@ -1,6 +1,6 @@
 import { buildCues, toSrt, toVtt, toAss } from "./cues.js";
 import { planDub } from "./dubplan.js";
-import { decodeToMono16k, findWindows, wordsFromChunks, encodeWav, SAMPLE_RATE } from "./audio.js";
+import { decodeToMono16k, findWindows, wordsFromChunks, encodeWav, formatBytes, SAMPLE_RATE } from "./audio.js";
 import { decodeClip, renderDub } from "./mix.js";
 
 const MAX_BYTES = 500 * 1024 * 1024;
@@ -247,7 +247,7 @@ async function run() {
   try {
     const a = step("Pull out the audio").start();
     const samples = await decodeToMono16k(file, (t) => a.note(t));
-    a.done(`${Math.round((samples.length * 2) / 1024 / 1024)} MB of speech audio instead of ${Math.round(file.size / 1024 / 1024)} MB of video`);
+    a.done(`${formatBytes(samples.length * 2)} of speech audio instead of ${formatBytes(file.size)} of video`);
 
     const t = step("Transcribe on this device").start();
     const words = await transcribe(samples, source, t);
