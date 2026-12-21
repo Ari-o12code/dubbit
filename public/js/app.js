@@ -50,6 +50,7 @@ async function init() {
   els.target.value = "fr";
   const missing = [["translate", "translation"], ["speech", "voice"], ["storage", "storage"], ["compress", "compression"]]
     .filter(([k]) => !status[k]).map(([, n]) => n);
+  for (const li of document.querySelectorAll("#subnets li")) li.classList.toggle("on", Boolean(status[li.dataset.key]));
   els.services.textContent = missing.length ? `Not set up on this server yet: ${missing.join(", ")}.` : "";
 }
 
