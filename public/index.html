@@ -15,7 +15,7 @@
     <p>Translated subtitles and a dubbed voice, built on Bittensor subnets.</p>
     <ul class="subnets" id="subnets" aria-label="Subnets">
       <li data-key="translate">Kitani SN132</li>
-      <li data-key="speech">Soren SN84</li>
+      <li data-key="speech">Chutes SN64</li>
       <li data-key="storage">Hippius SN75</li>
       <li data-key="compress">Vidaio SN85</li>
     </ul>
@@ -36,13 +36,13 @@
           <select id="target"></select>
         </label>
         <label id="voiceField" hidden>Voice
-          <select id="voice"></select>
+          <select id="voice"><option value="female">Female</option><option value="male">Male</option></select>
         </label>
       </div>
       <fieldset class="options" id="options">
         <legend>What should Dubbit do?</legend>
         <label><input type="checkbox" data-opt="translate" checked disabled> Translated subtitles <span>Kitani SN132</span></label>
-        <label><input type="checkbox" data-opt="speech"> Dubbed voice <span>Soren SN84</span></label>
+        <label><input type="checkbox" data-opt="speech"> Dubbed voice <span id="dubNote">Chutes SN64</span></label>
         <label><input type="checkbox" data-opt="storage"> Save the upload online <span>Hippius SN75</span></label>
         <label><input type="checkbox" data-opt="compress"> Compressed copy <span>Vidaio SN85</span></label>
       </fieldset>

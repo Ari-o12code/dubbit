@@ -3,6 +3,7 @@ import { planDub } from "./dubplan.js";
 import { decodeToMono16k, findWindows, wordsFromChunks, encodeWav, formatBytes, SAMPLE_RATE } from "./audio.js";
 import { decodeClip, renderDub } from "./mix.js";
 import { muxPlan } from "./video.js";
+import { voiceFor } from "./voices.js";
 
 const MAX_BYTES = 500 * 1024 * 1024;
 const MAX_SECONDS = 15 * 60;
@@ -53,7 +54,6 @@ async function init() {
   els.target.value = "fr";
   for (const li of document.querySelectorAll("#subnets li")) li.classList.toggle("on", Boolean(status[li.dataset.key]));
   setupOptions();
-  if (status.speech) loadVoices();
 }
 
 const opt = (key) => document.querySelector(`#options input[data-opt="${key}"]`);
@@ -66,8 +66,22 @@ function setupOptions() {
     box.disabled = !status[key];
     box.closest("label").classList.toggle("off", !status[key]);
   }
-  const sync = () => { els.voiceField.hidden = !chosen("speech"); };
+  const sync = () => {
+    const speech = opt("speech");
+    const voiced = Boolean(voiceFor(els.target.value));
+    const label = speech.closest("label");
+    if (status.speech) {
+      speech.disabled = !voiced;
+      if (!voiced) speech.checked = false;
+      label.classList.toggle("nolang", !voiced);
+    }
+    els.voiceField.hidden = !chosen("speech");
+  };
   opt("speech").onchange = sync;
+  els.target.addEventListener("change", () => {
+    if (status.speech && voiceFor(els.target.value)) opt("speech").checked = true;
+    sync();
+  });
   opt("compress").onchange = () => { if (opt("compress").checked) opt("storage").checked = true; };
   opt("storage").onchange = () => { if (!opt("storage").checked) opt("compress").checked = false; };
   sync();
@@ -84,16 +98,6 @@ async function using(key, work) {
     return await work();
   } finally {
     live(key, false);
-  }
-}
-
-async function loadVoices() {
-  try {
-    const { voices } = await (await api("/api/voices")).json();
-    els.voice.replaceChildren();
-    for (const v of voices) option(els.voice, v.id, v.name || v.id);
-  } catch {
-    els.voiceField.hidden = true;
   }
 }
 
@@ -251,14 +255,14 @@ async function compress(key, s) {
   throw new Error("compression is taking too long");
 }
 
-async function voiceLines(cues, voice, s) {
+async function voiceLines(cues, voice, lang, s) {
   const clips = new Array(cues.length);
   let next = 0;
   let done = 0;
   async function lane() {
     while (next < cues.length) {
       const i = next++;
-      const res = await api("/api/speak", { text: cues[i].text, voice });
+      const res = await api("/api/speak", { text: cues[i].text, voice, lang });
       clips[i] = await decodeClip(await res.arrayBuffer());
       s.note(`${++done} of ${cues.length} lines`).progress(done / cues.length);
     }
@@ -383,8 +387,8 @@ async function run() {
     let dubUrl = null;
     let dubWav = null;
     if (want.speech) {
-      const v = step("Voice the dub with Soren (SN84)").start();
-      const clips = await using("speech", () => voiceLines(translated, els.voice.value, v));
+      const v = step("Voice the dub with Chutes (SN64)").start();
+      const clips = await using("speech", () => voiceLines(translated, els.voice.value, lang, v));
       v.done();
       const m = step("Mix the dubbed track").start();
       const plan = planDub(translated, clips.map((c) => c.duration), duration);

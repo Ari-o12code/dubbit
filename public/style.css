@@ -91,6 +91,8 @@ a { color: var(--pink-hi); }
 .options label span { font-size: 12px; color: var(--muted); }
 .options label.off { color: var(--muted); }
 .options label.off span::after { content: " · not set up yet"; }
+.options label.nolang { color: var(--muted); }
+.options label.nolang span::after { content: " · no voice for this language yet"; }
 .make { display: grid; gap: 10px; margin: 18px 0 14px; justify-items: start; }
 .make .check { display: flex; align-items: center; gap: 8px; font-size: 14px; }
 

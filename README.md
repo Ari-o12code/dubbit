@@ -8,7 +8,7 @@ Each step runs on a different Bittensor subnet:
 |---|---|
 | Transcription | In the browser (Whisper base, word timestamps) |
 | Translation | Kitani, SN132 |
-| Dubbed voice | Soren, SN84 |
+| Dubbed voice | Chutes, SN64 (Kokoro on AudioDojo) |
 | Storage | Hippius, SN75 |
 | Compressed copy | Vidaio, SN85 |
 

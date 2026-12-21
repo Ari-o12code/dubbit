@@ -40,14 +40,22 @@ test("Vidaio status reads completion and rejects odd ids", async () => {
   await assert.rejects(taskStatus("../admin", { cfg: vcfg }), /bad task id/);
 });
 
-test("Soren speech posts OpenAI-format JSON", async () => {
-  let body;
+test("Chutes speech posts text and voice and returns audio", async () => {
+  let body, auth;
   const buf = await speak("Bonjour", {
-    voice: "v1",
-    cfg: { baseUrl: "https://soren.test/v1", apiKey: "sk", model: "" },
-    fetchImpl: async (url, init) => ((body = JSON.parse(init.body)), new Response(new Uint8Array([1, 2, 3]))),
+    voice: "ff_siwis",
+    cfg: { url: "https://tts.test/tts/kokoro", apiKey: "ck" },
+    fetchImpl: async (url, init) => {
+      body = JSON.parse(init.body);
+      auth = init.headers.authorization;
+      return new Response(new Uint8Array([1, 2, 3]), { headers: { "content-type": "audio/wav" } });
+    },
   });
   assert.equal(buf.length, 3);
-  assert.equal(body.input, "Bonjour");
-  assert.equal(body.voice, "v1");
+  assert.deepEqual(body, { text: "Bonjour", voice: "ff_siwis", speed: 1 });
+  assert.equal(auth, "Bearer ck");
+  await assert.rejects(
+    speak("Bonjour", { voice: "ff_siwis", cfg: { url: "https://tts.test", apiKey: "ck" }, fetchImpl: async () => Response.json({ error: "x" }) }),
+    /did not return audio/
+  );
 });
