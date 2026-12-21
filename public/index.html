@@ -14,10 +14,10 @@
     <h1>Hear any video in <em>your language</em></h1>
     <p>Translated subtitles and a dubbed voice, built on Bittensor subnets.</p>
     <ul class="subnets" id="subnets" aria-label="Subnets">
-      <li data-key="translate"><a href="https://kitani.ai/" target="_blank" rel="noopener noreferrer">Kitani SN132</a></li>
-      <li data-key="speech"><a href="https://sorenlabs.io/" target="_blank" rel="noopener noreferrer">Soren SN84</a></li>
-      <li data-key="storage"><a href="https://hippius.com/" target="_blank" rel="noopener noreferrer">Hippius SN75</a></li>
-      <li data-key="compress"><a href="https://vidaio.io/" target="_blank" rel="noopener noreferrer">Vidaio SN85</a></li>
+      <li data-key="translate">Kitani SN132</li>
+      <li data-key="speech">Soren SN84</li>
+      <li data-key="storage">Hippius SN75</li>
+      <li data-key="compress">Vidaio SN85</li>
     </ul>
   </header>
 
@@ -39,6 +39,13 @@
           <select id="voice"></select>
         </label>
       </div>
+      <fieldset class="options" id="options">
+        <legend>What should Dubbit do?</legend>
+        <label><input type="checkbox" data-opt="translate" checked disabled> Translated subtitles <span>Kitani SN132</span></label>
+        <label><input type="checkbox" data-opt="speech"> Dubbed voice <span>Soren SN84</span></label>
+        <label><input type="checkbox" data-opt="storage"> Save the upload online <span>Hippius SN75</span></label>
+        <label><input type="checkbox" data-opt="compress"> Compressed copy <span>Vidaio SN85</span></label>
+      </fieldset>
       <button id="start" class="primary" disabled>Translate video</button>
       <p class="muted small" id="prep" aria-live="polite"></p>
     </section>
@@ -56,6 +63,11 @@
       </div>
       <div class="row">
         <label class="check"><input type="checkbox" id="useDub" checked> Play the dubbed voice</label>
+      </div>
+      <div class="make">
+        <button id="makeVideo" class="primary">Download the video</button>
+        <label class="check"><input type="checkbox" id="burn"> Burn the subtitles into the picture (slower)</label>
+        <p class="muted small" id="makeNote" aria-live="polite"></p>
       </div>
       <div class="downloads" id="downloads"></div>
       <h3>Subtitles</h3>

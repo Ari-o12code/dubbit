@@ -2,6 +2,7 @@ import { buildCues, toSrt, toVtt, toAss } from "./cues.js";
 import { planDub } from "./dubplan.js";
 import { decodeToMono16k, findWindows, wordsFromChunks, encodeWav, formatBytes, SAMPLE_RATE } from "./audio.js";
 import { decodeClip, renderDub } from "./mix.js";
+import { muxPlan } from "./video.js";
 
 const MAX_BYTES = 500 * 1024 * 1024;
 const MAX_SECONDS = 15 * 60;
@@ -13,12 +14,14 @@ const els = {
   file: $("file"), drop: $("drop"), source: $("source"), target: $("target"), voice: $("voice"), voiceField: $("voiceField"),
   start: $("start"), progress: $("progress"), steps: $("steps"), keepOpen: $("keepOpen"), prep: $("prep"),
   result: $("result"), video: $("video"), dub: $("dub"), useDub: $("useDub"),
-  downloads: $("downloads"), lines: $("lines"),
+  downloads: $("downloads"), lines: $("lines"), makeVideo: $("makeVideo"), burn: $("burn"), makeNote: $("makeNote"),
 };
 
 let status = {};
 let file = null;
 let duration = 0;
+let size = { width: 1920, height: 1080 };
+let last = null;
 const urls = [];
 
 async function api(path, body) {
@@ -49,8 +52,39 @@ async function init() {
   }
   els.target.value = "fr";
   for (const li of document.querySelectorAll("#subnets li")) li.classList.toggle("on", Boolean(status[li.dataset.key]));
-  els.voiceField.hidden = !status.speech;
+  setupOptions();
   if (status.speech) loadVoices();
+}
+
+const opt = (key) => document.querySelector(`#options input[data-opt="${key}"]`);
+const chosen = (key) => Boolean(status[key] && opt(key)?.checked);
+
+function setupOptions() {
+  for (const key of ["speech", "storage", "compress"]) {
+    const box = opt(key);
+    box.checked = Boolean(status[key]);
+    box.disabled = !status[key];
+    box.closest("label").classList.toggle("off", !status[key]);
+  }
+  const sync = () => { els.voiceField.hidden = !chosen("speech"); };
+  opt("speech").onchange = sync;
+  opt("compress").onchange = () => { if (opt("compress").checked) opt("storage").checked = true; };
+  opt("storage").onchange = () => { if (!opt("storage").checked) opt("compress").checked = false; };
+  sync();
+}
+
+// Lights a subnet tag while its subnet is working.
+function live(key, on) {
+  document.querySelector(`#subnets li[data-key="${key}"]`)?.classList.toggle("live", on);
+}
+
+async function using(key, work) {
+  live(key, true);
+  try {
+    return await work();
+  } finally {
+    live(key, false);
+  }
 }
 
 async function loadVoices() {
@@ -71,6 +105,7 @@ function pick(f) {
   probe.preload = "metadata";
   probe.onloadedmetadata = () => {
     duration = probe.duration;
+    if (probe.videoWidth) size = { width: probe.videoWidth, height: probe.videoHeight };
     URL.revokeObjectURL(probe.src);
     if (!Number.isFinite(duration) || duration > MAX_SECONDS) {
       file = null;
@@ -259,6 +294,7 @@ function showResult(cues, dubUrl, lang) {
   track.default = true;
   els.video.append(track);
   if (dubUrl) els.dub.src = dubUrl;
+  els.useDub.closest("label").hidden = !dubUrl;
   els.lines.replaceChildren(...cues.map((c) => {
     const li = document.createElement("li");
     const t = document.createElement("time");
@@ -303,20 +339,29 @@ async function run() {
   const lang = els.target.value;
   const source = els.source.value;
 
+  const want = { speech: chosen("speech"), storage: chosen("storage"), compress: chosen("compress") };
+  last = null;
+  els.makeNote.textContent = "";
+
   const side = (async () => {
-    if (!status.storage) return;
+    if (!want.storage) return;
     const up = step("Upload to Hippius storage (SN75)").start();
+    let target;
     try {
-      const target = await upload(file, up);
+      target = await using("storage", () => upload(file, up));
       up.done();
-      if (!status.compress) return;
-      const c = step("Compress a light copy with Vidaio (SN85)").start();
-      if (duration > COMPRESS_MAX_SECONDS) return c.done("skipped, Vidaio takes up to 10 minutes");
-      const link = await compress(target.key, c);
+    } catch (err) {
+      return up.fail(err.message);
+    }
+    if (!want.compress) return;
+    const c = step("Compress a light copy with Vidaio (SN85)").start();
+    if (duration > COMPRESS_MAX_SECONDS) return c.done("skipped, Vidaio takes up to 10 minutes");
+    try {
+      const link = await using("compress", () => compress(target.key, c));
       c.done();
       addDownload("Compressed video (AV1)", link);
     } catch (err) {
-      up.fail(err.message);
+      c.fail(err.message);
     }
   })();
 
@@ -332,21 +377,24 @@ async function run() {
     t.done(`${cues.length} lines`);
 
     const tr = step("Translate with Kitani (SN132)").start();
-    const translated = (await (await api("/api/translate", { cues, target: lang, source })).json()).cues;
+    const translated = await using("translate", async () => (await (await api("/api/translate", { cues, target: lang, source })).json()).cues);
     tr.done();
 
     let dubUrl = null;
-    if (status.speech) {
+    let dubWav = null;
+    if (want.speech) {
       const v = step("Voice the dub with Soren (SN84)").start();
-      const clips = await voiceLines(translated, els.voice.value, v);
+      const clips = await using("speech", () => voiceLines(translated, els.voice.value, v));
       v.done();
       const m = step("Mix the dubbed track").start();
       const plan = planDub(translated, clips.map((c) => c.duration), duration);
       const out = await renderDub({ duration, plan, clips, bed: samples, bedRate: SAMPLE_RATE });
-      dubUrl = blobUrl(encodeWav(out.samples, out.rate), "audio/wav");
+      dubWav = encodeWav(out.samples, out.rate);
+      dubUrl = blobUrl(dubWav, "audio/wav");
       const tight = plan.filter((p) => p.overflow).length;
       m.done(tight ? `${tight} lines run long` : "");
     }
+    last = { cues: translated, lang, dubWav };
     showResult(translated, dubUrl, lang);
   } catch (err) {
     for (const li of els.steps.querySelectorAll("li.active")) li.className = "failed";
@@ -362,3 +410,70 @@ async function run() {
 
 els.start.addEventListener("click", run);
 init();
+
+const MAX_VIDEO_BYTES = 300 * 1024 * 1024;
+
+async function makeVideo() {
+  if (!last || !file) return;
+  if (file.size > MAX_VIDEO_BYTES) {
+    els.makeNote.textContent = "Videos over 300 MB are too big to build in the browser. The subtitle files below still work.";
+    return;
+  }
+  const ext = (file.name.split(".").pop() || "mp4").toLowerCase();
+  const dub = Boolean(last.dubWav && els.useDub.checked);
+  const burn = els.burn.checked;
+  const plan = muxPlan({ ext, lang: last.lang, dub, burn });
+  const subs = { "subs.srt": toSrt(last.cues), "subs.vtt": toVtt(last.cues), "subs.ass": toAss(last.cues, size) };
+  const files = { [`in.${ext}`]: new Uint8Array(await file.arrayBuffer()), [plan.subs]: new TextEncoder().encode(subs[plan.subs]) };
+  if (dub) files["dub.wav"] = new Uint8Array(last.dubWav.slice(0));
+  let fallback = null;
+  if (!burn) {
+    const re = muxPlan({ ext, lang: last.lang, dub, reencode: true });
+    fallback = { args: re.args, output: re.output };
+    files[re.subs] ??= new TextEncoder().encode(subs[re.subs]);
+  }
+
+  els.makeVideo.disabled = true;
+  window.addEventListener("beforeunload", warnLeave);
+  const worker = new Worker("/js/mux-worker.js", { type: "module" });
+  let timer;
+  const finish = (msg) => {
+    clearTimeout(timer);
+    worker.terminate();
+    els.makeVideo.disabled = false;
+    window.removeEventListener("beforeunload", warnLeave);
+    if (msg) els.makeNote.textContent = msg;
+  };
+  const watch = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => finish("Building the video stopped responding. Try again."), 120_000);
+  };
+  watch();
+  els.makeNote.textContent = "Getting the video tools ready. Keep this tab open.";
+  worker.onerror = (e) => { e.preventDefault(); finish("The video tools couldn't load. Try again."); };
+  worker.onmessage = ({ data }) => {
+    watch();
+    if (data.type === "stage") els.makeNote.textContent = `${data.text}. Keep this tab open.`;
+    if (data.type === "progress" && data.progress > 0 && data.progress <= 1) {
+      els.makeNote.textContent = `Building the video, ${Math.round(data.progress * 100)}%. Keep this tab open.`;
+    }
+    if (data.type === "error") finish(`The video couldn't be built: ${data.message}.`);
+    if (data.type === "done") {
+      const outExt = !data.converted && plan.output.endsWith(".webm") ? "webm" : "mp4";
+      const type = outExt === "webm" ? "video/webm" : "video/mp4";
+      const base = file.name.replace(/\.[^.]+$/, "");
+      const url = blobUrl(data.data, type);
+      const name = `${base}.${last.lang}${burn ? ".subtitled" : ""}.${outExt}`;
+      addDownload(`Your video (${outExt.toUpperCase()})`, url, name);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = name;
+      a.click();
+      finish(burn ? "Done. The subtitles are part of the picture." : "Done. Turn the subtitles on in your video player if they don't show.");
+    }
+  };
+  const transfer = Object.values(files).map((f) => f.buffer);
+  worker.postMessage({ files, args: plan.args, output: plan.output, fallback }, transfer);
+}
+
+els.makeVideo.addEventListener("click", makeVideo);
