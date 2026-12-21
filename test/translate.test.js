@@ -60,3 +60,22 @@ test("upstream errors are mapped without echoing secrets", async () => {
   assert.equal(err.status, 401);
   assert.doesNotMatch(err.message, /bad key/);
 });
+
+test("batches translate in parallel and keep their order", async () => {
+  const many = Array.from({ length: 95 }, (_, i) => ({ start: i, end: i + 1, text: `line ${i}` }));
+  let active = 0;
+  let peak = 0;
+  const fetchImpl = async (u, init) => {
+    active++;
+    peak = Math.max(peak, active);
+    const lines = JSON.parse(JSON.parse(init.body).messages.at(-1).content.match(/<lines>([\s\S]*)<\/lines>/)[1]);
+    await new Promise((r) => setTimeout(r, 10));
+    active--;
+    return reply(JSON.stringify(lines.map((l) => l.toUpperCase())));
+  };
+  const out = await translateCues(many, "French", { cfg, fetchImpl });
+  assert.equal(out.length, 95);
+  assert.equal(out[94].text, "LINE 94");
+  assert.equal(out[40].start, 40);
+  assert.ok(peak > 1);
+});
