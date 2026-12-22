@@ -89,6 +89,7 @@ a { color: var(--pink-hi); }
 .options legend { padding: 0 6px; font-size: 13px; color: var(--muted); }
 .options label { display: flex; align-items: center; gap: 10px; font-size: 14px; padding: 6px 0; flex-wrap: wrap; }
 .options label span { font-size: 12px; color: var(--muted); }
+.options label .hint { font-size: 12px; color: var(--muted); white-space: nowrap; }
 .options label.off { color: var(--muted); }
 .options label.off span::after { content: " · not set up yet"; }
 .options label.nolang { color: var(--muted); }
