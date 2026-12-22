@@ -5,6 +5,7 @@ import { decodeClip, renderDub } from "./mix.js";
 import { muxPlan } from "./video.js";
 import { voiceFor } from "./voices.js";
 import { optional, inLanes } from "./flow.js";
+import { createSound } from "./sound.js";
 
 const MAX_BYTES = 500 * 1024 * 1024;
 const MAX_SECONDS = 15 * 60;
@@ -301,6 +302,10 @@ function showResult(cues, dubUrl, lang, source) {
   track.default = true;
   els.video.append(track);
   if (dubUrl) els.dub.src = dubUrl;
+  else if (els.dub.getAttribute("src")) {
+    els.dub.removeAttribute("src");
+    els.dub.load();
+  }
   els.flip.hidden = !dubUrl;
   els.useDub.checked = true;
   els.dubLabel.textContent = status.languages[lang] || "Dubbed";
@@ -317,32 +322,39 @@ function showResult(cues, dubUrl, lang, source) {
   addDownload("Subtitles (VTT)", blobUrl(toVtt(cues), "text/vtt"), `${base}.${lang}.vtt`);
   addDownload("Burn-in subtitles (ASS)", blobUrl(toAss(cues), "text/plain"), `${base}.${lang}.ass`);
   if (dubUrl) addDownload("Dubbed voice (WAV)", dubUrl, `${base}.${lang}.dub.wav`);
-  syncDub();
+  sound.setMode("dub");
+  soundNote();
 }
 
-function syncDub() {
-  const v = els.video;
-  const a = els.dub;
-  const on = () => els.useDub.checked && a.src;
-  const align = () => { if (on() && Math.abs(a.currentTime - v.currentTime) > 0.15) a.currentTime = v.currentTime; };
-  v.muted = Boolean(on());
-  v.onplay = () => { if (on()) { align(); a.play(); } };
-  v.onpause = () => a.pause();
-  v.onseeked = align;
-  v.ontimeupdate = align;
-  v.onratechange = () => { a.playbackRate = v.playbackRate; };
-  const note = () => {
-    els.soundNote.textContent = a.src
-      ? `The download will have the ${on() ? `${els.dubLabel.textContent} voice` : "original sound"}.`
-      : "";
-  };
-  els.flip.onchange = () => { v.muted = Boolean(on()); if (on() && !v.paused) { align(); a.play(); } else a.pause(); note(); };
-  note();
+const sound = createSound(els.video, els.dub);
+let audioCtx = null;
+
+// Made on the Start click, so browsers let it play.
+function unlockAudio() {
+  try {
+    audioCtx ??= new AudioContext();
+    audioCtx.resume().then(() => sound.attach(audioCtx)).catch(() => {});
+    sound.attach(audioCtx);
+  } catch {
+    audioCtx = null;
+  }
 }
+
+function soundNote() {
+  const has = Boolean(els.dub.getAttribute("src"));
+  const dub = has && els.useDub.checked;
+  els.soundNote.textContent = has ? `The download will have the ${dub ? `${els.dubLabel.textContent} voice` : "original sound"}.` : "";
+}
+
+els.flip.addEventListener("change", () => {
+  sound.setMode(els.useDub.checked ? "dub" : "original");
+  soundNote();
+});
 
 const warnLeave = (e) => { e.preventDefault(); e.returnValue = ""; };
 
 async function run() {
+  unlockAudio();
   els.start.disabled = true;
   els.start.textContent = "Translate video";
   els.keepOpen.classList.remove("hidden");
