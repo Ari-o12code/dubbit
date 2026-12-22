@@ -25,9 +25,9 @@ Limits: 500 MB and 15 minutes per video.
 
 - The person picks what to run: translated subtitles always, plus a dubbed voice, online storage and a compressed copy when those services are set up. Each subnet's tag lights up while it works.
 - Subtitles as SRT, VTT and ASS (for burn-in)
-- The finished video, built in the browser with ffmpeg: subtitles as a track (fast, the picture is copied) or burned into the picture (slower), with the dub when there is one
-- The dubbed voice as WAV, with the original audio kept low underneath
-- A preview player that plays the dub in sync with the video
+- The finished video, built in the browser with ffmpeg: subtitles as a track (fast, the picture is copied) or burned into the picture (slower), with the sound the player switch is set to
+- The dubbed voice as WAV: the translated voice alone, without the original sound
+- A preview player with a switch between the original sound and the dubbed voice, kept in sync with the video
 - A compressed copy of the video from Vidaio
 
 ## Setup

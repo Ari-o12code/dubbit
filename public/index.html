@@ -62,11 +62,13 @@
         <video id="video" controls playsinline></video>
         <audio id="dub" preload="auto"></audio>
       </div>
-      <div class="row">
-        <label class="check"><input type="checkbox" id="useDub" checked> Play the dubbed voice</label>
+      <div class="flip" id="flip" role="radiogroup" aria-label="Sound" hidden>
+        <label><input type="radio" name="sound" value="original"><span id="origLabel">Original</span></label>
+        <label><input type="radio" name="sound" value="dub" id="useDub" checked><span id="dubLabel">Dubbed</span></label>
       </div>
       <div class="make">
         <button id="makeVideo" class="primary">Download the video</button>
+        <p class="small" id="soundNote" aria-live="polite"></p>
         <label class="check"><input type="checkbox" id="burn"> Burn the subtitles into the picture (slower)</label>
         <p class="muted small" id="makeNote" aria-live="polite"></p>
       </div>

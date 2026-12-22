@@ -1,6 +1,6 @@
 import { buildCues, toSrt, toVtt, toAss } from "./cues.js";
 import { planDub } from "./dubplan.js";
-import { decodeToMono16k, findWindows, wordsFromChunks, encodeWav, formatBytes, SAMPLE_RATE } from "./audio.js";
+import { decodeToMono16k, findWindows, wordsFromChunks, encodeWav, formatBytes } from "./audio.js";
 import { decodeClip, renderDub } from "./mix.js";
 import { muxPlan } from "./video.js";
 import { voiceFor } from "./voices.js";
@@ -15,7 +15,8 @@ const $ = (id) => document.getElementById(id);
 const els = {
   file: $("file"), drop: $("drop"), source: $("source"), target: $("target"), voice: $("voice"), voiceField: $("voiceField"),
   start: $("start"), progress: $("progress"), steps: $("steps"), keepOpen: $("keepOpen"), prep: $("prep"),
-  result: $("result"), video: $("video"), dub: $("dub"), useDub: $("useDub"),
+  result: $("result"), video: $("video"), dub: $("dub"), useDub: $("useDub"), flip: $("flip"),
+  dubLabel: $("dubLabel"), origLabel: $("origLabel"), soundNote: $("soundNote"),
   downloads: $("downloads"), lines: $("lines"), makeVideo: $("makeVideo"), burn: $("burn"), makeNote: $("makeNote"),
 };
 
@@ -288,7 +289,7 @@ function addDownload(label, href, name) {
   els.downloads.append(a);
 }
 
-function showResult(cues, dubUrl, lang) {
+function showResult(cues, dubUrl, lang, source) {
   els.result.classList.remove("hidden");
   els.video.src = URL.createObjectURL(file);
   els.video.querySelectorAll("track").forEach((t) => t.remove());
@@ -300,7 +301,10 @@ function showResult(cues, dubUrl, lang) {
   track.default = true;
   els.video.append(track);
   if (dubUrl) els.dub.src = dubUrl;
-  els.useDub.closest("label").hidden = !dubUrl;
+  els.flip.hidden = !dubUrl;
+  els.useDub.checked = true;
+  els.dubLabel.textContent = status.languages[lang] || "Dubbed";
+  els.origLabel.textContent = source && source !== "auto" ? status.languages[source] || "Original" : "Original";
   els.lines.replaceChildren(...cues.map((c) => {
     const li = document.createElement("li");
     const t = document.createElement("time");
@@ -327,7 +331,13 @@ function syncDub() {
   v.onseeked = align;
   v.ontimeupdate = align;
   v.onratechange = () => { a.playbackRate = v.playbackRate; };
-  els.useDub.onchange = () => { v.muted = Boolean(on()); if (on() && !v.paused) { align(); a.play(); } else a.pause(); };
+  const note = () => {
+    els.soundNote.textContent = a.src
+      ? `The download will have the ${on() ? `${els.dubLabel.textContent} voice` : "original sound"}.`
+      : "";
+  };
+  els.flip.onchange = () => { v.muted = Boolean(on()); if (on() && !v.paused) { align(); a.play(); } else a.pause(); note(); };
+  note();
 }
 
 const warnLeave = (e) => { e.preventDefault(); e.returnValue = ""; };
@@ -401,7 +411,7 @@ async function run() {
         const m = step("Mix the dubbed track").start();
         const mixed = await optional(m, async () => {
           const plan = planDub(translated, voiced.value.map((c) => c.duration), duration);
-          const out = await renderDub({ duration, plan, clips: voiced.value, bed: samples, bedRate: SAMPLE_RATE });
+          const out = await renderDub({ duration, plan, clips: voiced.value });
           return { plan, wav: encodeWav(out.samples, out.rate) };
         });
         if (mixed.ok) {
@@ -413,7 +423,7 @@ async function run() {
       }
     }
     last = { cues: translated, lang, dubWav };
-    showResult(translated, dubUrl, lang);
+    showResult(translated, dubUrl, lang, source);
   } catch (err) {
     const msg = err?.message || "Something went wrong.";
     if (cur) cur.fail(msg);

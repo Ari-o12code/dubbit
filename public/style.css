@@ -147,3 +147,10 @@ button.primary:disabled { background: #3b2330; color: var(--muted); cursor: not-
   .row label { flex-basis: 100%; }
   button.primary { width: 100%; }
 }
+
+.flip { display: inline-flex; gap: 4px; padding: 4px; margin: 12px 0 4px; background: var(--field); border: 1px solid var(--line); border-radius: 999px; }
+.flip label { position: relative; cursor: pointer; }
+.flip input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.flip span { display: block; padding: 8px 20px; border-radius: 999px; font-size: 14px; font-weight: 600; color: var(--muted); }
+.flip input:checked + span { background: var(--pink); color: #fff; }
+.flip input:focus-visible + span { outline: 2px solid var(--pink-hi); outline-offset: 2px; }
