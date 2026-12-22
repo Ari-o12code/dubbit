@@ -38,3 +38,19 @@ test("one failed voice line fails the whole batch and stops new requests", async
   );
   assert.ok(started.length < 8);
 });
+
+test("a failed load is tried again with a pause, and the last error shows only when tries run out", async () => {
+  const { retry } = await import("../public/js/flow.js");
+  const notes = [];
+  const waits = [];
+  let n = 0;
+  const out = await retry(async (i) => { n++; if (i < 3) throw new Error(`fail ${i}`); return "words"; }, {
+    onRetry: (next, total) => notes.push(`${next}/${total}`),
+    sleep: async (ms) => waits.push(ms),
+  });
+  assert.equal(out, "words");
+  assert.equal(n, 3);
+  assert.deepEqual(notes, ["2/3", "3/3"]);
+  assert.deepEqual(waits, [1500, 1500]);
+  await assert.rejects(retry(async (i) => { throw new Error(`fail ${i}`); }, { sleep: async () => {} }), /fail 3/);
+});

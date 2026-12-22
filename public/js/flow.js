@@ -28,3 +28,20 @@ export async function inLanes(items, n, fn) {
   if (failed) throw failed;
   return out;
 }
+
+// Runs work up to `tries` times with a pause between, and throws the last error if every try fails.
+export async function retry(work, { tries = 3, wait = 1500, onRetry = () => {}, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+  let last;
+  for (let i = 1; i <= tries; i++) {
+    try {
+      return await work(i);
+    } catch (err) {
+      last = err;
+      if (i < tries) {
+        onRetry(i + 1, tries, err);
+        await sleep(wait);
+      }
+    }
+  }
+  throw last;
+}

@@ -4,7 +4,7 @@ import { decodeToMono16k, findWindows, wordsFromChunks, encodeWav, formatBytes }
 import { decodeClip, renderDub } from "./mix.js";
 import { muxPlan } from "./video.js";
 import { voiceFor, voiceChoice } from "./voices.js";
-import { optional, inLanes } from "./flow.js";
+import { optional, inLanes, retry } from "./flow.js";
 import { createSound } from "./sound.js";
 
 const MAX_BYTES = 500 * 1024 * 1024;
@@ -164,6 +164,8 @@ function step(label) {
 
 const START_LIMIT = 60_000;
 const IDLE_LIMIT = 120_000;
+const LOAD_TRIES = 3;
+const LOAD_WAIT = 1500;
 
 let asr = null;
 
@@ -198,10 +200,21 @@ function modelNote(data) {
   return `Downloading the speech model, first time only: ${Math.round((data.loaded / data.total) * 100)}% of ${formatBytes(data.total)}`;
 }
 
+let warmTries = 0;
+
 function showPrep(data) {
   if (data.type === "model") els.prep.textContent = modelNote(data);
-  if (data.type === "ready") els.prep.textContent = "Speech model ready.";
-  if (data.type === "error") { els.prep.textContent = ""; dropModel(); }
+  if (data.type === "ready") { els.prep.textContent = "Speech model ready."; warmTries = 0; }
+  if (data.type === "error") {
+    dropModel();
+    if (++warmTries < LOAD_TRIES) {
+      els.prep.textContent = `The speech model didn't load. Trying again (${warmTries + 1} of ${LOAD_TRIES}).`;
+      setTimeout(speechModel, LOAD_WAIT);
+    } else {
+      els.prep.textContent = "";
+      warmTries = 0;
+    }
+  }
 }
 
 function transcribe(samples, language, s) {
@@ -411,7 +424,12 @@ async function run() {
     a.done(`${formatBytes(samples.length * 2)} of speech audio instead of ${formatBytes(file.size)} of video`);
 
     const t = (cur = step("Transcribe on this device").start());
-    const words = await transcribe(samples, source, t);
+    // A failed try drops its worker, so each retry starts a fresh one. Earlier steps aren't repeated.
+    const words = await retry(() => transcribe(samples, source, t), {
+      tries: LOAD_TRIES,
+      wait: LOAD_WAIT,
+      onRetry: (n, total) => t.note(`The speech model stopped. Trying again (${n} of ${total}).`).progress(0),
+    });
     const cues = buildCues([{ words }], duration);
     if (!cues.length) throw new Error("No speech was found in this video.");
     t.done(`${cues.length} lines`);
