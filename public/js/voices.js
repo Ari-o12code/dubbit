@@ -14,3 +14,9 @@ export function voiceFor(lang, gender = "female") {
   const set = VOICES[lang];
   return set ? set[gender] || set.female : null;
 }
+
+// The voices a language really has, and which one to select after a language change.
+export function voiceChoice(lang, current) {
+  const options = ["female", "male"].filter((g) => VOICES[lang]?.[g]);
+  return { options, value: options.includes(current) ? current : options[0] ?? null };
+}

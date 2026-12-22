@@ -3,7 +3,7 @@ import { planDub } from "./dubplan.js";
 import { decodeToMono16k, findWindows, wordsFromChunks, encodeWav, formatBytes } from "./audio.js";
 import { decodeClip, renderDub } from "./mix.js";
 import { muxPlan } from "./video.js";
-import { voiceFor } from "./voices.js";
+import { voiceFor, voiceChoice } from "./voices.js";
 import { optional, inLanes } from "./flow.js";
 import { createSound } from "./sound.js";
 
@@ -78,6 +78,14 @@ function setupOptions() {
       if (!voiced) speech.checked = false;
       label.classList.toggle("nolang", !voiced);
     }
+    const { options, value } = voiceChoice(els.target.value, els.voice.value);
+    els.voice.replaceChildren(...options.map((g) => {
+      const o = document.createElement("option");
+      o.value = g;
+      o.textContent = g === "male" ? "Male" : "Female";
+      return o;
+    }));
+    if (value) els.voice.value = value;
     els.voiceField.hidden = !chosen("speech");
   };
   opt("speech").onchange = sync;
