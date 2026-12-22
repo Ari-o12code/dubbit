@@ -16,6 +16,7 @@ export default handler({
   methods: ["POST"],
   limit: 6,
   run: async function translate(req) {
-    return runTranslate(await readJson(req), { before: (n) => charge("translate", req, n) });
+    const spend = (n) => charge("translate", req, n);
+    return runTranslate(await readJson(req), { before: spend, spend });
   },
 });
