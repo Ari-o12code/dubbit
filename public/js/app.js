@@ -6,6 +6,7 @@ import { muxPlan } from "./video.js";
 import { voiceFor, voiceChoice } from "./voices.js";
 import { optional, inLanes, retry } from "./flow.js";
 import { createSound } from "./sound.js";
+import { decideLanguage, languageMessage } from "./language.js";
 
 const MAX_BYTES = 500 * 1024 * 1024;
 const MAX_SECONDS = 15 * 60;
@@ -200,6 +201,7 @@ function modelNote(data) {
   return `Downloading the speech model, first time only: ${Math.round((data.loaded / data.total) * 100)}% of ${formatBytes(data.total)}`;
 }
 
+let decoded = null;
 let warmTries = 0;
 
 function showPrep(data) {
@@ -215,6 +217,34 @@ function showPrep(data) {
       warmTries = 0;
     }
   }
+}
+
+// Asks the speech model which language is spoken. Resolves with per-window scores, or null if it couldn't score.
+function detectLanguage(samples, s) {
+  return new Promise((resolve, reject) => {
+    const m = speechModel();
+    let timer;
+    const stop = (err, value) => {
+      clearTimeout(timer);
+      m.listener = null;
+      if (err) dropModel();
+      err ? reject(err) : resolve(value);
+    };
+    const watch = (ms, msg) => {
+      clearTimeout(timer);
+      timer = setTimeout(() => stop(new Error(msg)), ms);
+    };
+    watch(m.ready ? IDLE_LIMIT : START_LIMIT, "the speech model didn't start. Check your connection and try again.");
+    if (m.model && !m.ready) s.note(modelNote(m.model)).progress(m.model.loaded / m.model.total);
+    m.listener = (data) => {
+      watch(IDLE_LIMIT, "the speech model stopped responding. Check your connection and try again.");
+      if (data.type === "stage") s.note(data.text);
+      if (data.type === "model") s.note(modelNote(data)).progress(data.loaded / data.total);
+      if (data.type === "language") stop(null, data.scores);
+      if (data.type === "error") stop(new Error(data.message));
+    };
+    m.worker.postMessage({ type: "detect", samples, windows: findWindows(samples).map(({ from, to }) => ({ from, to })) });
+  });
 }
 
 function transcribe(samples, language, s) {
@@ -392,7 +422,8 @@ async function run() {
   last = null;
   els.makeNote.textContent = "";
 
-  const side = (async () => {
+  let side;
+  const startSide = () => (side = (async () => {
     if (!want.storage) return;
     const up = step("Upload to Hippius storage (SN75)").start();
     const stored = await optional(up, () => using("storage", () => upload(file, up)));
@@ -402,7 +433,9 @@ async function run() {
     } finally {
       if (stored.ok) removeUpload(stored.value);
     }
-  })();
+  })());
+  // With Detect, nothing is uploaded or counted until the language is known.
+  if (source !== "auto") startSide();
 
   async function compressStep(stored) {
     const c = step("Compress a light copy with Vidaio (SN85)").start();
@@ -418,24 +451,36 @@ async function run() {
   let cur;
   try {
     const a = (cur = step("Pull out the audio").start());
-    const samples = await decodeToMono16k(file, (t) => a.note(t)).catch(() => {
+    const samples = decoded?.file === file ? decoded.samples : await decodeToMono16k(file, (t) => a.note(t)).catch(() => {
       throw new Error("This browser couldn't read the sound in this video.");
     });
+    decoded = { file, samples };
     a.done(`${formatBytes(samples.length * 2)} of speech audio instead of ${formatBytes(file.size)} of video`);
 
     const t = (cur = step("Transcribe on this device").start());
     // A failed try drops its worker, so each retry starts a fresh one. Earlier steps aren't repeated.
-    const words = await retry(() => transcribe(samples, source, t), {
+    const tries = {
       tries: LOAD_TRIES,
       wait: LOAD_WAIT,
       onRetry: (n, total) => t.note(`The speech model stopped. Trying again (${n} of ${total}).`).progress(0),
-    });
+    };
+    let spoken = source;
+    if (source === "auto") {
+      const heard = decideLanguage(await retry(() => detectLanguage(samples, t), tries), status.languages);
+      if (!heard.ok) {
+        els.source.focus();
+        throw new Error(languageMessage(heard.reason));
+      }
+      spoken = heard.code;
+      startSide();
+    }
+    const words = await retry(() => transcribe(samples, spoken, t), tries);
     const cues = buildCues([{ words }], duration);
     if (!cues.length) throw new Error("No speech was found in this video.");
     t.done(`${cues.length} lines`);
 
     const tr = (cur = step("Translate with Kitani (SN132)").start());
-    const translated = await using("translate", async () => (await (await api("/api/translate", { cues, target: lang, source })).json()).cues);
+    const translated = await using("translate", async () => (await (await api("/api/translate", { cues, target: lang, source: spoken })).json()).cues);
     tr.done();
 
     let dubUrl = null;
@@ -461,7 +506,7 @@ async function run() {
       }
     }
     last = { cues: translated, lang, dubWav };
-    showResult(translated, dubUrl, lang, source);
+    showResult(translated, dubUrl, lang, spoken);
   } catch (err) {
     const msg = err?.message || "Something went wrong.";
     if (cur) cur.fail(msg);

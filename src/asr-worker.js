@@ -1,4 +1,5 @@
-import { pipeline, env } from "@huggingface/transformers";
+import { pipeline, env, LogitsProcessor } from "@huggingface/transformers";
+import { scoreLogits, pickWindows } from "../public/js/language.js";
 
 const MODEL = "onnx-community/whisper-base_timestamped";
 
@@ -29,6 +30,47 @@ function load() {
   return loading;
 }
 
+// Reads the first decoding step's logits without changing them.
+class FirstStep extends LogitsProcessor {
+  constructor(langs, noSpeechId) {
+    super();
+    this.langs = langs;
+    this.noSpeechId = noSpeechId;
+    this.score = null;
+  }
+  _call(ids, logits) {
+    this.score ??= scoreLogits(logits[0].data, this.langs, this.noSpeechId);
+    return logits;
+  }
+}
+
+async function detect({ samples, windows }) {
+  const run = await load();
+  self.postMessage({ type: "stage", text: "Working out the spoken language" });
+  let scores = null;
+  try {
+    const gc = run.model.generation_config;
+    const langs = Object.entries(gc.lang_to_id).map(([tok, id]) => [tok.replace(/[<|>]/g, ""), id]);
+    const noSpeechId = gc.no_timestamps_token_id - 1;
+    scores = [];
+    for (const w of pickWindows(windows)) {
+      const { input_features } = await run.processor(samples.subarray(w.from, w.to));
+      const step = new FirstStep(langs, noSpeechId);
+      await run.model.generate({
+        inputs: input_features,
+        decoder_input_ids: [gc.decoder_start_token_id],
+        max_new_tokens: 1,
+        logits_processor: [step],
+        generation_config: { suppress_tokens: null, begin_suppress_tokens: null, return_timestamps: false },
+      });
+      if (step.score) scores.push(step.score);
+    }
+  } catch {
+    scores = null;
+  }
+  self.postMessage({ type: "language", scores });
+}
+
 async function transcribe({ samples, windows, language }) {
   const run = await load();
   const opts = { return_timestamps: "word", task: "transcribe" };
@@ -44,6 +86,7 @@ async function transcribe({ samples, windows, language }) {
 self.onmessage = async ({ data }) => {
   try {
     if (data.type === "warm") await load();
+    else if (data.type === "detect") await detect(data);
     else await transcribe(data);
   } catch (err) {
     loading = undefined;
