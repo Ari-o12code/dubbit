@@ -20,3 +20,10 @@ test("every element the page script asks for is in the page", () => {
   assert.ok(ids.length > 20);
   for (const id of ids) assert.ok(html.includes(`id="${id}"`), id);
 });
+
+test("the watch page has what its script asks for", () => {
+  const html = readFileSync(new URL("../public/watch/index.html", import.meta.url), "utf8");
+  const script = readFileSync(new URL("watch.js", dir), "utf8");
+  for (const [, id] of script.matchAll(/getElementById\("([\w-]+)"\)/g)) assert.ok(html.includes(`id="${id}"`), id);
+  assert.match(html, /noindex/);
+});

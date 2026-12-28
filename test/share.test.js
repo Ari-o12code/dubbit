@@ -45,7 +45,8 @@ async function share(opts, body = {}, extra = {}) {
   return { ...s, up, out, check: () => shareStatus({ id: out.id, ticket: out.ticket }, s.deps) };
 }
 
-const hours = (link) => Number(new URL(link).searchParams.get("X-Amz-Expires")) / 3600;
+const parts = (link) => /^\/watch\/#([0-9a-f-]{36})\.((\d+)\..+)$/.exec(link);
+const hours = (link) => Math.round((Number(parts(link)[3]) - Date.now() / 1000) / 36) / 100;
 
 test("Vidaio is asked for H.264, saved to a private place in our own bucket", async () => {
   const { vidaio, up } = await share();
@@ -62,7 +63,7 @@ test("the smaller copy gets a 24-hour link and the full-size one is deleted", as
   const { check, log, up } = await share();
   const st = await check();
   assert.deepEqual([st.done, st.compressed, hours(st.link)], [true, true, 24]);
-  assert.equal(new URL(st.link).pathname, `/media/${st.file.key}`);
+  assert.equal(`shared/${parts(st.link)[1]}.mp4`, st.file.key);
   assert.notEqual(st.file.key, up.key);
   assert.deepEqual(log.filter((l) => l.method === "DELETE").map((l) => l.path), [`/media/${up.key}`]);
 });

@@ -5,7 +5,7 @@ import { extname, join, normalize, resolve } from "node:path";
 try { process.loadEnvFile(); } catch {} // .env is optional
 
 const root = resolve("public");
-const routes = ["status", "upload", "translate", "speak", "compress", "cleanup"];
+const routes = ["status", "upload", "translate", "speak", "compress", "watch", "cleanup"];
 const types = {
   ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css",
   ".json": "application/json", ".svg": "image/svg+xml", ".wasm": "application/wasm", ".woff2": "font/woff2", ".ttf": "font/ttf",
@@ -18,7 +18,7 @@ createServer(async (req, res) => {
     const mod = await import(`../api/${name}.js`);
     return mod.default(req, res);
   }
-  const path = normalize(join(root, url.pathname === "/" ? "index.html" : url.pathname));
+  const path = normalize(join(root, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
   if (!path.startsWith(root)) {
     res.statusCode = 404;
     return res.end();

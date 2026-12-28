@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Shared Video | Dubbit</title>
+  <meta name="theme-color" content="#0b0a0c">
+  <link rel="icon" href="/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="/"><img src="/logo.svg" alt="" width="40" height="40"><span>Dubbit</span></a>
+  </header>
+
+  <main>
+    <section class="card player">
+      <video id="player" controls playsinline preload="metadata" hidden></video>
+      <p class="muted" id="note" role="status">Loading the video</p>
+      <a class="button" href="/">Dub Your Video</a>
+    </section>
+  </main>
+
+  <script type="module" src="/js/watch.js"></script>
+</body>
+</html>

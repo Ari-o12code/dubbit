@@ -48,8 +48,8 @@ export function createShare(els, { copyText, remove, doc = document }) {
         if (made?.file) remove(made.file).catch(() => {});
         return;
       }
-      shared = made;
-      els.open.href = made.link;
+      shared = { ...made, link: new URL(made.link, doc.baseURI).href };
+      els.open.href = shared.link;
       els.stop.disabled = false;
       say(made.compressed ? NOTE : `${NOTE} ${PLAIN[made.why] || PLAIN.unavailable}`);
       view({ choices: true });

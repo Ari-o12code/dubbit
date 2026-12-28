@@ -20,10 +20,10 @@ function setup(env) {
   const cfg = storageConfig(env);
   const secret = ticketKey(env);
   if (!isStorageConfigured(cfg) || !secret) throw new UpstreamError("Hippius", 503, "Hippius is not configured");
-  // A link to one stored video, with what the visitor needs to delete it.
+  // The watch page for one stored video, with what the visitor needs to delete it.
   const shared = (key, extra) => ({
     done: true,
-    link: signedUrl(cfg, "GET", key, LINK_TTL),
+    link: `/watch/#${idOf(key)}.${sign(secret, "watch", key, LINK_TTL)}`,
     file: { key, ticket: sign(secret, "shared", key, TICKET_TTL) },
     ...extra,
   });
