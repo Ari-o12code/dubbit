@@ -91,7 +91,7 @@ test("a used-up daily cap shares the full-size copy without calling Vidaio", asy
 test("long videos and a direct ask skip Vidaio and the cap", async () => {
   let counted = 0;
   const before = async () => { counted++; };
-  const long = await share({ file: mp4(601) }, {}, { before });
+  const long = await share({ file: mp4(21) }, {}, { before });
   const plain = await share({}, { plain: true }, { before });
   assert.deepEqual([long.out.why, plain.out.compressed, long.vidaio().length + plain.vidaio().length, counted], ["length", false, 0, 0]);
 });

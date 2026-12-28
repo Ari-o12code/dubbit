@@ -58,7 +58,7 @@ test("closing the panel while it works doesn't start again, and says when the li
 });
 
 test("a full-size copy says why it isn't smaller", async () => {
-  for (const [why, words] of [["limit", /used up/], ["length", /over 10 minutes/], ["unavailable", /can't make a smaller copy/], ["other", /can't make a smaller copy/]]) {
+  for (const [why, words] of [["limit", /used up/], ["length", /over 20 seconds/], ["unavailable", /can't make a smaller copy/], ["other", /can't make a smaller copy/]]) {
     const { e, press } = setup({ make: async () => copy({ compressed: false, why }) });
     press();
     await tick();

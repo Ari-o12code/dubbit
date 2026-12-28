@@ -31,7 +31,7 @@ A video that is already in the target language gets subtitles only.
 
 Subtitles come in 17 languages. The dubbed voice covers English, French, Spanish, Portuguese, Italian, Hindi, Japanese and Chinese. Igbo is a target language only, because Whisper can't transcribe it.
 
-Videos can be up to 500 MB and 15 minutes. The finished video is built for files up to 300 MB, and Vidaio makes smaller copies of videos up to 10 minutes. A shared video has its subtitles in the picture up to 90 seconds, in Latin and Cyrillic scripts.
+Videos can be up to 500 MB and 15 minutes. The finished video is built for files up to 300 MB, and Vidaio makes smaller copies of videos up to 20 seconds, once a day per visitor. Longer or later ones are shared at full size. A shared video has its subtitles in the picture up to 90 seconds, in Latin and Cyrillic scripts.
 
 ## Run it locally
 

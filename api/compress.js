@@ -11,7 +11,7 @@ import { charge } from "../lib/guard.js";
 const LINK_TTL = 24 * 60 * 60;
 const PUT_TTL = 7 * 60 * 60; // Vidaio asks for at least 6 hours
 const SOURCE_TTL = 2 * 60 * 60;
-export const COMPRESS_MAX_SECONDS = 10 * 60;
+export const COMPRESS_MAX_SECONDS = 20;
 
 const keyOf = (id) => `shared/${id}.mp4`;
 const idOf = (key) => key.slice(7, -4);

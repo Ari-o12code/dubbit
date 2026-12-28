@@ -35,7 +35,7 @@ insert into dubbit.services (service, visitor_cap, total_cap) values
   ('translate', 40, 600),
   ('speech', 400, 3000),
   ('upload', 1500, 15000),
-  ('compress', 4, 30);
+  ('compress', 1, 2);
 
 create or replace function public.dubbit_take(p_secret text, p_service text, p_visitor text, p_units integer)
 returns text

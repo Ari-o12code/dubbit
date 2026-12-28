@@ -4,7 +4,7 @@ const NOTE = "Anyone with the link can watch for 24 hours.";
 const STOPPED = "Sharing stopped. The link no longer works and the online copy is deleted.";
 const PLAIN = {
   limit: "Today's compressed copies are used up, so this is the full-size video.",
-  length: "Videos over 10 minutes are shared at full size.",
+  length: "Videos over 20 seconds are shared at full size.",
   unavailable: "Vidaio can't make a smaller copy right now, so this is the full-size video.",
 };
 
