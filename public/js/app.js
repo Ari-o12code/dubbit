@@ -76,6 +76,8 @@ async function init() {
 }
 
 const OPTIONS = ["speech"];
+// Off until shared links play in the browser. ?share=test turns it on for testing.
+const SHARING = new URLSearchParams(location.search).get("share") === "test";
 const session = (() => { try { return window.sessionStorage; } catch { return null; } })();
 
 function restoreChoices() {
@@ -574,7 +576,7 @@ async function run() {
     }
     last = { file: video.file, size: video.size, cues: translated, lang, dubWav };
     showResult(video.file, translated, dubUrl, lang, spoken);
-    if (status.storage && video.file.size <= MAX_BUILD_BYTES) {
+    if (SHARING && status.storage && video.file.size <= MAX_BUILD_BYTES) {
       share.offer((note, wanted) => makeShared({ ...video, cues: translated, lang, dubWav }, note, wanted));
     }
   } catch (err) {
