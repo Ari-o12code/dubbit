@@ -17,7 +17,7 @@ Live app: https://dubbit.pinkbunny.app
 1. The browser takes the audio out of the video and transcribes it with Whisper in a Web Worker. Dubbit can detect the spoken language or use the one you choose.
 2. Kitani translates the subtitle lines. Lines are matched by number, and missing lines are asked for again.
 3. Chutes voices each line, and the browser places it at the time the line was spoken.
-4. Share puts the finished video online. The browser uploads it to Hippius, Vidaio makes a smaller H.264 copy that is saved back to Hippius, and the visitor gets a link that lasts 24 hours.
+4. Share puts the finished video online. The browser uploads it to Hippius, Vidaio makes a smaller H.264 copy that is saved back to Hippius, and the visitor gets a link to a watch page that works for 24 hours.
 
 A video that is already in the target language gets subtitles only.
 
@@ -64,7 +64,7 @@ Put your key in `KITANI_API_KEY` and a model id in `KITANI_MODEL` in `.env`, the
 ## Privacy and safety
 
 - Speech is transcribed on the visitor's device. Only subtitle text goes to Kitani and Chutes.
-- The video stays on the visitor's device unless they press Share. It then goes to a private bucket through a 15-minute signed link, and opens only through its own 24-hour link.
+- The video stays on the visitor's device unless they press Share. It then goes to a private bucket through a 15-minute signed link, and plays only on its own watch page, for 24 hours.
 - Stop Sharing deletes the online copy at once, and a daily cleanup removes the rest. Vidaio may keep its own copy for up to 10 days.
 - Signed tickets stop one visitor from sharing, compressing or deleting another visitor's video.
 - Every paid call counts against a daily cap, per visitor and in total. If the counter can't be reached, the call is refused.
