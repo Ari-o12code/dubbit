@@ -1,0 +1,20 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { loadSample } from "../public/js/sample.js";
+
+const info = { from: "en", to: "fr", made: "December 22, 2026", size: { width: 640, height: 360 }, cues: [{ start: 0, end: 1, text: "Salut" }] };
+
+test("the example only reads files that ship with the page", async () => {
+  const asked = [];
+  const s = await loadSample(async (u) => (asked.push(u), new Response(u.endsWith(".json") ? JSON.stringify(info) : new Uint8Array([1, 2, 3]))));
+  assert.deepEqual(asked.sort(), ["/sample/dub.wav", "/sample/sample.json", "/sample/sample.mp4"]);
+  assert.equal(s.file.size, 3);
+  assert.equal(s.dubWav.byteLength, 3);
+  assert.deepEqual([s.from, s.to, s.made, s.cues], [info.from, info.to, info.made, info.cues]);
+});
+
+test("a missing example gives a plain message", async () => {
+  for (const f of [async () => new Response("", { status: 404 }), async () => { throw new TypeError("Failed to fetch"); }]) {
+    await assert.rejects(loadSample(f), /couldn't be loaded. Try again/);
+  }
+});

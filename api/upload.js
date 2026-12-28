@@ -7,6 +7,7 @@ import { MAX_UPLOAD_BYTES } from "../lib/validate.js";
 import { charge } from "../lib/guard.js";
 
 export const KEY = /^uploads\/[0-9a-f-]{36}\.(mp4|mov|m4v|webm)$/;
+export const SHARED = /^shared\/[0-9a-f-]{36}\.mp4$/;
 export const TICKET_TTL = 2 * 60 * 60;
 
 function setup(env) {
@@ -37,7 +38,8 @@ export async function createUpload(body, env = process.env, before) {
 export async function deleteUpload(query, env = process.env, fetchImpl = fetch) {
   const { cfg, key: secret } = setup(env);
   const key = String(query.key || "");
-  if (!KEY.test(key) || !verify(secret, "upload", key, query.ticket)) throw new HttpError(403, "not your upload");
+  const kind = KEY.test(key) ? "upload" : SHARED.test(key) ? "shared" : null;
+  if (!kind || !verify(secret, kind, key, query.ticket)) throw new HttpError(403, "not your upload");
   if (!(await removeObject(cfg, key, fetchImpl))) throw new UpstreamError("Hippius", 502, "Hippius delete failed");
   return { deleted: true };
 }

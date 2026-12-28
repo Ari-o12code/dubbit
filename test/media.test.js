@@ -36,7 +36,7 @@ test("Vidaio start sends the key header and https link only", async () => {
 
 test("Vidaio status reads completion and rejects odd ids", async () => {
   const s = await taskStatus("t1", { cfg: vcfg, fetchImpl: async () => new Response('{"status":"completed","download_url":"https://d/x"}') });
-  assert.deepEqual(s, { state: "completed", done: true, downloadUrl: "https://d/x", error: null });
+  assert.deepEqual(s, { state: "completed", done: true, downloadUrl: "https://d/x", credits: null, delivering: false, error: null });
   await assert.rejects(taskStatus("../admin", { cfg: vcfg }), /bad task id/);
 });
 

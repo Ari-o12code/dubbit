@@ -117,6 +117,9 @@ select:focus, button:focus-visible, .drop:focus-within { outline: 2px solid var(
 
 button.primary { font: inherit; font-weight: 600; background: var(--pink); color: #fff; border: 0; border-radius: 10px; padding: 12px 22px; cursor: pointer; }
 button.primary:hover:not(:disabled) { background: var(--pink-hi); }
+button.plain { font: inherit; font-weight: 600; background: none; color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 11px 18px; margin-left: 8px; cursor: pointer; }
+button.plain:hover:not(:disabled) { border-color: var(--pink-hi); }
+button.plain:disabled { color: var(--muted); cursor: not-allowed; }
 button.primary:disabled { background: #3b2330; color: var(--muted); cursor: not-allowed; }
 
 .muted { color: var(--muted); }
@@ -147,7 +150,8 @@ button.primary:disabled { background: #3b2330; color: var(--muted); cursor: not-
   .top h1 { font-size: 27px; margin-top: 22px; }
   .card { padding: 18px; border-radius: 14px; }
   .row label { flex-basis: 100%; }
-  button.primary { width: 100%; }
+  button.primary, button.plain { width: 100%; }
+  button.plain { margin: 8px 0 0; }
 }
 
 .flip { display: inline-flex; gap: 4px; padding: 4px; margin: 12px 0 4px; background: var(--field); border: 1px solid var(--line); border-radius: 999px; }
@@ -162,3 +166,12 @@ button.primary:disabled { background: #3b2330; color: var(--muted); cursor: not-
 .update button { font: inherit; font-weight: 600; background: var(--pink); color: #fff; border: 0; border-radius: 8px; padding: 8px 14px; cursor: pointer; flex: none; }
 .update button:hover { background: var(--pink-hi); }
 body.has-update { padding-bottom: 88px; }
+
+.share { border: 1px solid var(--pink); border-radius: 12px; padding: 12px 14px; margin: 14px 0; }
+.share[hidden] { display: none; }
+.share p { margin: 0; font-weight: 600; font-size: 14px; }
+.share p.small { font-weight: 400; margin-top: 8px; }
+.share-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.share-row a, .share-row button { font: inherit; font-size: 14px; text-decoration: none; color: var(--ink); border: 1px solid var(--line); background: var(--field); border-radius: 999px; padding: 8px 14px; cursor: pointer; }
+.share-row a { background: var(--pink); border-color: var(--pink); color: #fff; }
+.share-row button:disabled { opacity: 0.5; cursor: default; }
