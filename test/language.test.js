@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { scoreLogits, pickWindows, decideLanguage, languageMessage, nextTarget, subtitlesOnly } from "../public/js/language.js";
 import { LANGUAGES } from "../lib/validate.js";
+import { serviceStatus } from "../api/status.js";
+import { runTranslate } from "../api/translate.js";
 
 // Scores measured with Whisper base on real clips (Dec 28): language probabilities and no-speech chance.
 const measured = {
@@ -97,3 +99,23 @@ test("a new video after an unsure one is judged afresh", () => {
 function pick(r) {
   return { ok: r.ok, code: r.code };
 }
+
+// Codes Whisper can transcribe, from Transformers.js 4.3.2.
+const WHISPER = "en zh de es ru ko fr ja pt tr pl ca nl ar sv it id hi fi vi he uk el ms cs ro da hu ta no th ur hr bg lt la mi ml cy sk te fa lv bn sr az sl kn et mk br eu is hy ne mn bs kk sq sw gl mr pa si km sn yo so af oc ka be tg sd gu am yi lo uz fo ht ps tk nn mt sa lb my bo tl mg as tt haw ln ha ba jw su".split(" ");
+
+test("Spoken in offers only languages Whisper knows, and Igbo stays a target", () => {
+  const { spoken, languages } = serviceStatus({});
+  assert.deepEqual(spoken.filter((c) => !WHISPER.includes(c)), []);
+  assert.deepEqual(Object.keys(languages).filter((c) => !spoken.includes(c)), ["ig"]);
+  assert.equal(languages.ig, "Igbo");
+});
+
+test("the server refuses Igbo as the spoken language and takes it as the target", async () => {
+  const cues = [{ start: 0, end: 1, text: "Hi." }];
+  const deps = {
+    cfg: { baseUrl: "https://k.test/v1", apiKey: "k", model: "m" },
+    fetchImpl: async () => new Response(JSON.stringify({ choices: [{ message: { content: '{"1":"Ndewo."}' } }] })),
+  };
+  await assert.rejects(runTranslate({ source: "ig", target: "en", cues }, deps), /unsupported source/);
+  assert.equal((await runTranslate({ source: "en", target: "ig", cues }, deps)).cues[0].text, "Ndewo.");
+});

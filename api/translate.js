@@ -1,11 +1,11 @@
 import { handler, readJson } from "../lib/server.js";
 import { translateCues } from "../lib/translate.js";
-import { cues, language } from "../lib/validate.js";
+import { cues, language, spokenLanguage } from "../lib/validate.js";
 import { charge } from "../lib/guard.js";
 
 export async function runTranslate(body, deps = {}) {
   const target = language(body.target, "target language");
-  const source = body.source && body.source !== "auto" ? language(body.source, "source language") : undefined;
+  const source = body.source && body.source !== "auto" ? spokenLanguage(body.source) : undefined;
   const list = cues(body.cues);
   const { before, ...rest } = deps;
   if (before) await before(Math.ceil(list.length / 40));

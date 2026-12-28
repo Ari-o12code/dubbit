@@ -3,7 +3,7 @@ import { storageConfig, isStorageConfigured } from "../lib/storage.js";
 import { kitaniConfig } from "../lib/translate.js";
 import { chutesConfig } from "../lib/tts.js";
 import { vidaioConfig } from "../lib/vidaio.js";
-import { LANGUAGES } from "../lib/validate.js";
+import { LANGUAGES, SPOKEN } from "../lib/validate.js";
 import { limitsReady } from "../lib/guard.js";
 
 export function serviceStatus(env = process.env) {
@@ -14,6 +14,7 @@ export function serviceStatus(env = process.env) {
     speech: Boolean(chutesConfig(env).apiKey),
     compress: Boolean(vidaioConfig(env).apiKey) && isStorageConfigured(storageConfig(env)),
     languages: LANGUAGES,
+    spoken: SPOKEN,
   };
 }
 
