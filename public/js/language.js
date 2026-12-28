@@ -44,3 +44,9 @@ export function languageMessage(reason) {
     ? "This sounds like a language Dubbit doesn't offer yet. If it's one of the listed languages, choose it under Spoken in, then press Try again."
     : "Dubbit couldn't tell which language is spoken. Choose it under Spoken in, then press Try again.";
 }
+
+// The target after detection: a hand-picked target stays unless it matches the spoken language.
+export function nextTarget(spoken, target, picked) {
+  if (picked && spoken !== target) return target;
+  return spoken === "en" ? "fr" : "en";
+}

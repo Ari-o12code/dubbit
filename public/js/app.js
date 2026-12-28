@@ -6,7 +6,7 @@ import { muxPlan } from "./video.js";
 import { voiceFor, voiceChoice } from "./voices.js";
 import { optional, inLanes, retry } from "./flow.js";
 import { createSound } from "./sound.js";
-import { decideLanguage, languageMessage } from "./language.js";
+import { decideLanguage, languageMessage, nextTarget } from "./language.js";
 
 const MAX_BYTES = 500 * 1024 * 1024;
 const MAX_SECONDS = 15 * 60;
@@ -27,6 +27,8 @@ let file = null;
 let duration = 0;
 let size = { width: 1920, height: 1080 };
 let last = null;
+let targetPicked = false;
+let syncOptions = () => {};
 const urls = [];
 
 async function api(path, body) {
@@ -89,8 +91,10 @@ function setupOptions() {
     if (value) els.voice.value = value;
     els.voiceField.hidden = !chosen("speech");
   };
+  syncOptions = sync;
   opt("speech").onchange = sync;
   els.target.addEventListener("change", () => {
+    targetPicked = true;
     if (status.speech && voiceFor(els.target.value)) opt("speech").checked = true;
     sync();
   });
@@ -415,7 +419,7 @@ async function run() {
   els.steps.replaceChildren();
   els.downloads.replaceChildren();
   urls.splice(0).forEach((u) => URL.revokeObjectURL(u));
-  const lang = els.target.value;
+  let lang = els.target.value;
   const source = els.source.value;
 
   const want = { speech: chosen("speech"), storage: chosen("storage"), compress: chosen("compress") };
@@ -472,6 +476,13 @@ async function run() {
         throw new Error(languageMessage(heard.reason));
       }
       spoken = heard.code;
+      const next = nextTarget(spoken, lang, targetPicked);
+      if (next !== lang && Object.hasOwn(status.languages, next)) {
+        // Switched for the visitor: keeps their dub choice and picks a voice the new language has.
+        lang = els.target.value = next;
+        syncOptions();
+        want.speech = want.speech && Boolean(voiceFor(lang));
+      }
       startSide();
     }
     const words = await retry(() => transcribe(samples, spoken, t), tries);

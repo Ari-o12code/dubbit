@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { scoreLogits, pickWindows, decideLanguage, languageMessage } from "../public/js/language.js";
+import { scoreLogits, pickWindows, decideLanguage, languageMessage, nextTarget } from "../public/js/language.js";
 import { LANGUAGES } from "../lib/validate.js";
 
 // Scores measured with Whisper base on real clips (Dec 28): language probabilities and no-speech chance.
@@ -62,6 +62,17 @@ test("windows are sampled from the start, middle and end", () => {
   const ws = Array.from({ length: 9 }, (_, i) => ({ from: i }));
   assert.deepEqual(pickWindows(ws).map((w) => w.from), [0, 4, 8]);
   assert.equal(pickWindows(ws.slice(0, 2)).length, 2);
+});
+
+test("Translate to follows the detected language unless picked by hand", () => {
+  assert.equal(nextTarget("fr", "fr", false), "en");
+  assert.equal(nextTarget("es", "fr", false), "en");
+  assert.equal(nextTarget("en", "fr", false), "fr");
+  assert.equal(nextTarget("en", "en", false), "fr");
+  assert.equal(nextTarget("fr", "es", true), "es");
+  assert.equal(nextTarget("en", "de", true), "de");
+  assert.equal(nextTarget("fr", "fr", true), "en");
+  assert.equal(nextTarget("en", "en", true), "fr");
 });
 
 function pick(r) {
