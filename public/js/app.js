@@ -7,6 +7,7 @@ import { voiceFor, voiceChoice } from "./voices.js";
 import { optional, inLanes, retry } from "./flow.js";
 import { createSound } from "./sound.js";
 import { decideLanguage, languageMessage, nextTarget } from "./language.js";
+import { createUpdateCheck, saveChoices, takeChoices } from "./update.js";
 
 const MAX_BYTES = 500 * 1024 * 1024;
 const MAX_SECONDS = 15 * 60;
@@ -19,7 +20,7 @@ const els = {
   start: $("start"), progress: $("progress"), steps: $("steps"), keepOpen: $("keepOpen"), prep: $("prep"),
   result: $("result"), video: $("video"), dub: $("dub"), useDub: $("useDub"), flip: $("flip"),
   dubLabel: $("dubLabel"), origLabel: $("origLabel"), soundNote: $("soundNote"),
-  downloads: $("downloads"), lines: $("lines"), makeVideo: $("makeVideo"), burn: $("burn"), makeNote: $("makeNote"),
+  update: $("update"), refresh: $("refresh"), downloads: $("downloads"), lines: $("lines"), makeVideo: $("makeVideo"), burn: $("burn"), makeNote: $("makeNote"),
 };
 
 let status = {};
@@ -27,6 +28,9 @@ let file = null;
 let duration = 0;
 let size = { width: 1920, height: 1080 };
 let last = null;
+let running = false;
+let building = false;
+let downloaded = false;
 const urls = [];
 
 async function api(path, body) {
@@ -59,7 +63,58 @@ async function init() {
   els.target.value = "auto";
   for (const li of document.querySelectorAll("#subnets li")) li.classList.toggle("on", Boolean(status[li.dataset.key]));
   setupOptions();
+  restoreChoices();
+  watchVersion();
 }
+
+const OPTIONS = ["speech", "storage", "compress"];
+const session = (() => { try { return window.sessionStorage; } catch { return null; } })();
+
+function restoreChoices() {
+  const c = takeChoices(session);
+  if (!c) return;
+  const has = (select, value) => [...select.options].some((o) => o.value === value);
+  if (has(els.source, c.source)) els.source.value = c.source;
+  if (has(els.target, c.target)) {
+    els.target.value = c.target;
+    els.target.dispatchEvent(new Event("change"));
+  }
+  if (has(els.voice, c.voice)) els.voice.value = c.voice;
+  for (const key of OPTIONS) if (!opt(key).disabled && key in (c.options || {})) opt(key).checked = Boolean(c.options[key]);
+  opt("speech").onchange();
+}
+
+const update = createUpdateCheck({
+  fetchVersion: async () => {
+    const res = await fetch("/version.json", { cache: "no-store" });
+    return res.ok ? (await res.json()).version : null;
+  },
+  busy: () => running || building,
+  onChange: (show) => {
+    els.update.hidden = !show;
+    document.body.classList.toggle("has-update", show);
+  },
+});
+
+function watchVersion() {
+  update.check();
+  setInterval(update.check, 5 * 60_000);
+  window.addEventListener("focus", update.check);
+}
+
+els.refresh.addEventListener("click", () => {
+  if (running || building) return;
+  if (last && !downloaded && !confirm("Refreshing clears this result. Download what you need first, or press OK to refresh now.")) return;
+  saveChoices(session, {
+    source: els.source.value,
+    target: els.target.value,
+    voice: els.voice.value,
+    options: Object.fromEntries(OPTIONS.map((key) => [key, opt(key).checked])),
+  });
+  location.reload();
+});
+
+els.downloads.addEventListener("click", (e) => { if (e.target.closest("a")) downloaded = true; });
 
 const opt = (key) => document.querySelector(`#options input[data-opt="${key}"]`);
 const chosen = (key) => Boolean(status[key] && opt(key)?.checked);
@@ -345,6 +400,7 @@ function addDownload(label, href, name) {
 }
 
 function showResult(cues, dubUrl, lang, source) {
+  downloaded = false;
   els.result.classList.remove("hidden");
   els.video.src = URL.createObjectURL(file);
   els.video.querySelectorAll("track").forEach((t) => t.remove());
@@ -408,6 +464,8 @@ els.flip.addEventListener("change", () => {
 const warnLeave = (e) => { e.preventDefault(); e.returnValue = ""; };
 
 async function run() {
+  running = true;
+  update.refresh();
   unlockAudio();
   els.start.disabled = true;
   els.start.textContent = "Translate video";
@@ -526,6 +584,8 @@ async function run() {
     await side;
     window.removeEventListener("beforeunload", warnLeave);
     els.keepOpen.classList.add("hidden");
+    running = false;
+    update.refresh();
   }
 }
 
@@ -555,6 +615,8 @@ async function makeVideo() {
   }
 
   els.makeVideo.disabled = true;
+  building = true;
+  update.refresh();
   window.addEventListener("beforeunload", warnLeave);
   const worker = new Worker("/js/mux-worker.js", { type: "module" });
   let timer;
@@ -562,6 +624,8 @@ async function makeVideo() {
     clearTimeout(timer);
     worker.terminate();
     els.makeVideo.disabled = false;
+    building = false;
+    update.refresh();
     window.removeEventListener("beforeunload", warnLeave);
     if (msg) els.makeNote.textContent = msg;
   };
@@ -586,6 +650,7 @@ async function makeVideo() {
       const url = blobUrl(data.data, type);
       const name = `${base}.${last.lang}${burn ? ".subtitled" : ""}.${outExt}`;
       addDownload(`Your video (${outExt.toUpperCase()})`, url, name);
+      downloaded = true;
       const a = document.createElement("a");
       a.href = url;
       a.download = name;

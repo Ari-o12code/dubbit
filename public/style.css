@@ -155,3 +155,9 @@ button.primary:disabled { background: #3b2330; color: var(--muted); cursor: not-
 .flip span { display: block; padding: 8px 20px; border-radius: 999px; font-size: 14px; font-weight: 600; color: var(--muted); }
 .flip input:checked + span { background: var(--pink); color: #fff; }
 .flip input:focus-visible + span { outline: 2px solid var(--pink-hi); outline-offset: 2px; }
+
+.update { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 20; display: flex; align-items: center; gap: 14px; width: max-content; max-width: calc(100% - 24px); padding: 10px 10px 10px 16px; background: var(--card); border: 1px solid var(--pink); border-radius: 12px; font-size: 14px; }
+.update[hidden] { display: none; }
+.update button { font: inherit; font-weight: 600; background: var(--pink); color: #fff; border: 0; border-radius: 8px; padding: 8px 14px; cursor: pointer; flex: none; }
+.update button:hover { background: var(--pink-hi); }
+body.has-update { padding-bottom: 88px; }
