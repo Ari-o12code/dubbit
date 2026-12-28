@@ -44,10 +44,10 @@ test("bad input is refused before anything is counted", async () => {
   const before = async () => counted++;
   await assert.rejects(runSpeak({ text: "", lang: "en" }, { before }), /1 to 600/);
   await assert.rejects(runTranslate({ target: "xx", cues: [{ start: 0, end: 1, text: "a" }] }, { before }), /unsupported/);
-  await assert.rejects(createUpload({ ext: "exe", size: 10 }, { HIPPIUS_BUCKET: "b", HIPPIUS_ACCESS_KEY_ID: "a", HIPPIUS_SECRET_ACCESS_KEY: "s" }, before), /unsupported/);
+  await assert.rejects(createUpload({ size: 0 }, { HIPPIUS_BUCKET: "b", HIPPIUS_ACCESS_KEY_ID: "a", HIPPIUS_SECRET_ACCESS_KEY: "s" }, before), /too big/);
   assert.equal(counted, 0);
   let units;
-  await createUpload({ ext: "mp4", size: 3 * 1024 * 1024 + 1 }, { HIPPIUS_BUCKET: "b", HIPPIUS_ACCESS_KEY_ID: "a", HIPPIUS_SECRET_ACCESS_KEY: "s" }, async (n) => (units = n));
+  await createUpload({ size: 3 * 1024 * 1024 + 1 }, { HIPPIUS_BUCKET: "b", HIPPIUS_ACCESS_KEY_ID: "a", HIPPIUS_SECRET_ACCESS_KEY: "s" }, async (n) => (units = n));
   assert.equal(units, 4);
 });
 

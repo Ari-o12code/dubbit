@@ -1,7 +1,5 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createUpload, deleteUpload } from "../api/upload.js";
-import { runCompress } from "../api/compress.js";
 import { sign, verify, ticketKey } from "../lib/ticket.js";
 import { sweep, parseList } from "../lib/cleanup.js";
 import { taskStatus } from "../lib/vidaio.js";
@@ -20,32 +18,6 @@ test("tickets are bound to one value, one kind and expire", () => {
   assert.ok(!verify(ticketKey({ HIPPIUS_SECRET_ACCESS_KEY: "other" }), "upload", "a", t, 1_000_000));
   assert.ok(!verify(key, "upload", "a", "9999999999.forged", 1_000_000));
   assert.equal(ticketKey({}), null);
-});
-
-test("a visitor can't compress, read or delete someone else's upload", async () => {
-  const mine = await createUpload({ ext: "mp4", size: 10 }, env);
-  const theirs = await createUpload({ ext: "mp4", size: 10 }, env);
-  let calls = 0;
-  const deps = { env, cfg: vcfg, fetchImpl: async () => (calls++, new Response('{"task_id":"t1","status":"completed"}')) };
-  await assert.rejects(runCompress("POST", { key: theirs.key, ticket: mine.ticket }, {}, deps), /not your upload/);
-  await assert.rejects(runCompress("POST", { key: theirs.key }, {}, deps), /not your upload/);
-  await assert.rejects(runCompress("GET", {}, { id: "t1" }, deps), /not your task/);
-  await assert.rejects(deleteUpload({ key: theirs.key, ticket: mine.ticket }, env), /not your upload/);
-  assert.equal(calls, 0);
-  const started = await runCompress("POST", { key: mine.key, ticket: mine.ticket }, {}, deps);
-  await assert.rejects(runCompress("GET", {}, { id: "t2", ticket: started.ticket }, deps), /not your task/);
-  const st = await runCompress("GET", {}, { id: "t1", ticket: started.ticket }, deps);
-  assert.equal(st.state, "completed");
-  let deleted;
-  await deleteUpload({ key: mine.key, ticket: mine.ticket }, env, async (u, i) => ((deleted = [i.method, new URL(u).pathname]), new Response(null, { status: 204 })));
-  assert.deepEqual(deleted, ["DELETE", `/media/${mine.key}`]);
-});
-
-test("compression gets a link that lasts 2 hours, not a day", async () => {
-  const up = await createUpload({ ext: "mp4", size: 10 }, env);
-  let sent;
-  await runCompress("POST", { key: up.key, ticket: up.ticket }, {}, { env, cfg: vcfg, fetchImpl: async (u, i) => ((sent = JSON.parse(i.body)), new Response('{"task_id":"t"}')) });
-  assert.equal(new URL(sent.video_url).searchParams.get("X-Amz-Expires"), "7200");
 });
 
 test("sweep deletes only objects past their lifetime and follows pages", async () => {

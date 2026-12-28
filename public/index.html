@@ -48,14 +48,12 @@
         <legend>What should Dubbit do?</legend>
         <label><input type="checkbox" data-opt="translate" checked disabled> Translated subtitles <span>Kitani SN132</span></label>
         <label><input type="checkbox" data-opt="speech"> Dubbed voice <span id="dubNote">Chutes SN64</span></label>
-        <label><input type="checkbox" data-opt="storage"> Store the video online while it works <span>Hippius SN75</span></label>
-        <label><input type="checkbox" data-opt="compress"> Compressed copy <small class="hint">needs online storage</small> <span>Vidaio SN85</span></label>
       </fieldset>
       <button id="start" class="primary" disabled>Translate Video</button>
       <button id="sample" type="button" class="plain">Watch Example</button>
       <p class="muted small" id="sampleNote" aria-live="polite"></p>
       <p class="muted small" id="prep" aria-live="polite"></p>
-      <p class="muted small" id="privacy">Speech is turned into text on your device. Only the subtitle text is sent out: to Kitani to translate it, and to Chutes if you pick a voice. If you pick online storage, the video goes to Hippius over a private link and is deleted when your run ends, or within about a day if the page closes first. Vidaio gets a private link to it that expires after 2 hours. Daily use is counted against a scrambled form of your IP address.</p>
+      <p class="muted small" id="privacy">Speech is turned into text on your device. The subtitle text goes to Kitani to translate it, and to Chutes if you pick a voice. The video stays on your device unless you press Share. Share stores the finished video on Hippius and has Vidaio make a smaller copy. Anyone with the link can watch for 24 hours. The online copy is deleted within a day after that, or at once if you press Stop Sharing. Vidaio may keep its own copy for up to 10 days. Daily use is counted against a scrambled form of your IP address.</p>
     </section>
 
     <section class="card hidden" id="progress">
@@ -75,7 +73,22 @@
         <label><input type="radio" name="sound" value="dub" id="useDub" checked><span id="dubLabel">Dubbed</span></label>
       </div>
       <div class="make">
-        <button id="makeVideo" class="primary">Download Video</button>
+        <div class="actions">
+          <button id="makeVideo" class="primary">Download Video</button>
+          <div class="share" id="share" hidden>
+            <button type="button" id="shareToggle" class="plain" aria-expanded="false" aria-controls="sharePanel">Share</button>
+            <div class="share-panel" id="sharePanel" role="group" aria-label="Share this video" hidden>
+              <div id="shareChoices" hidden>
+                <button type="button" id="shareCopy">Copy Link</button>
+                <a id="shareOpen" target="_blank" rel="noopener noreferrer">Open Video</a>
+                <button type="button" id="shareStop" class="stop">Stop Sharing</button>
+              </div>
+              <p id="shareNote" aria-live="polite"></p>
+              <button type="button" id="shareRetry" hidden>Try Again</button>
+            </div>
+          </div>
+        </div>
+        <p class="small" id="shareStatus" aria-live="polite"></p>
         <p class="small" id="soundNote" aria-live="polite"></p>
         <label class="check"><input type="checkbox" id="burn"> Burn the subtitles into the picture (slower)</label>
         <p class="muted small" id="makeNote" aria-live="polite"></p>

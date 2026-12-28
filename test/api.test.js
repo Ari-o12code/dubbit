@@ -3,26 +3,25 @@ import assert from "node:assert/strict";
 import { createUpload } from "../api/upload.js";
 import { runTranslate } from "../api/translate.js";
 import { runSpeak } from "../api/speak.js";
-import { runCompress } from "../api/compress.js";
 import { serviceStatus } from "../api/status.js";
 import { handler, HttpError } from "../lib/server.js";
 
 const env = { HIPPIUS_BUCKET: "media", HIPPIUS_ACCESS_KEY_ID: "AK", HIPPIUS_SECRET_ACCESS_KEY: "SK" };
 
 test("upload signs the exact size and a short-lived PUT", async () => {
-  const out = await createUpload({ kind: "source", ext: "mp4", size: 1234 }, env);
+  const out = await createUpload({ size: 1234 }, env);
   const put = new URL(out.putUrl);
-  assert.match(out.key, /^uploads\/[0-9a-f-]{36}\.mp4$/);
-  assert.equal(put.searchParams.get("X-Amz-SignedHeaders"), "content-length;host");
+  assert.match(out.key, /^shared\/[0-9a-f-]{36}\.mp4$/);
+  assert.equal(put.searchParams.get("X-Amz-SignedHeaders"), "content-length;content-type;host");
   assert.equal(put.searchParams.get("X-Amz-Expires"), "900");
   assert.equal(out.getUrl, undefined);
   assert.match(out.ticket, /^\d+\.[\w-]+$/);
 });
 
-test("upload refuses big files, odd types and missing storage", async () => {
-  await assert.rejects(createUpload({ ext: "mp4", size: 600 * 1024 * 1024 }, env), /500 MB/);
-  await assert.rejects(createUpload({ ext: "exe", size: 10 }, env), /unsupported/);
-  await assert.rejects(createUpload({ ext: "mp4", size: 10 }, {}), /not configured/);
+test("upload refuses big files, odd sizes and missing storage", async () => {
+  await assert.rejects(createUpload({ size: 400 * 1024 * 1024 }, env), /too big to share/);
+  await assert.rejects(createUpload({ size: "x" }, env), /too big to share/);
+  await assert.rejects(createUpload({ size: 10 }, {}), /not configured/);
 });
 
 test("translate checks languages and timing before calling the model", async () => {
@@ -59,20 +58,6 @@ test("speak picks the voice for the subtitle language", async () => {
   await runSpeak({ text: "Bonjour", lang: "fr", voice: "male" }, deps);
   await runSpeak({ text: "Hi", lang: "en", voice: "../evil" }, deps);
   assert.deepEqual(bodies.map((b) => b.voice), ["em_alex", "ff_siwis", "af_heart"]);
-});
-
-test("compress only accepts our own upload keys", async () => {
-  const deps = { env: { ...env, VIDAIO_API_KEY: "v" } };
-  await assert.rejects(runCompress("POST", { key: "../secret.mp4" }, {}, deps), /unknown upload/);
-  let sent;
-  const up = await createUpload({ ext: "mp4", size: 10 }, env);
-  const out = await runCompress("POST", { key: up.key, ticket: up.ticket }, {}, {
-    ...deps,
-    cfg: { baseUrl: "https://v.test", apiKey: "v", startPath: "/compression", statusPath: "/compression/{id}" },
-    fetchImpl: async (u, init) => ((sent = JSON.parse(init.body)), new Response('{"task_id":"t9"}')),
-  });
-  assert.equal(out.id, "t9");
-  assert.match(sent.video_url, /^https:\/\/s3\.hippius\.com\/media\/uploads\//);
 });
 
 test("status reports booleans only", () => {

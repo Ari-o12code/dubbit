@@ -3,12 +3,11 @@ import { handler, readJson, HttpError } from "../lib/server.js";
 import { storageConfig, isStorageConfigured, objectKey, signedUrl } from "../lib/storage.js";
 import { removeObject, sweep } from "../lib/cleanup.js";
 import { ticketKey, sign, verify } from "../lib/ticket.js";
-import { MAX_UPLOAD_BYTES } from "../lib/validate.js";
 import { charge } from "../lib/guard.js";
 
-export const KEY = /^uploads\/[0-9a-f-]{36}\.(mp4|mov|m4v|webm)$/;
-export const SHARED = /^shared\/[0-9a-f-]{36}\.mp4$/;
-export const TICKET_TTL = 2 * 60 * 60;
+export const KEY = /^shared\/[0-9a-f-]{36}\.mp4$/;
+export const TICKET_TTL = 26 * 60 * 60; // outlives the 24-hour link, so sharing can always be stopped
+export const MAX_SHARE_BYTES = 350 * 1024 * 1024;
 
 function setup(env) {
   const cfg = storageConfig(env);
@@ -20,26 +19,20 @@ function setup(env) {
 export async function createUpload(body, env = process.env, before) {
   const { cfg, key: secret } = setup(env);
   const size = Number(body.size);
-  if (!Number.isInteger(size) || size < 1 || size > MAX_UPLOAD_BYTES) throw new HttpError(413, "videos up to 500 MB are supported");
-  let key;
-  try {
-    key = objectKey("source", body.ext);
-  } catch {
-    throw new HttpError(400, "unsupported file type");
-  }
+  if (!Number.isInteger(size) || size < 1 || size > MAX_SHARE_BYTES) throw new HttpError(413, "This video is too big to share.");
+  const key = objectKey("shared", "mp4");
   if (before) await before(Math.ceil(size / (1024 * 1024)));
   return {
     key,
-    putUrl: signedUrl(cfg, "PUT", key, 900, { "content-length": size }),
-    ticket: sign(secret, "upload", key, TICKET_TTL),
+    putUrl: signedUrl(cfg, "PUT", key, 900, { "content-length": size, "content-type": "video/mp4" }),
+    ticket: sign(secret, "shared", key, TICKET_TTL),
   };
 }
 
 export async function deleteUpload(query, env = process.env, fetchImpl = fetch) {
   const { cfg, key: secret } = setup(env);
   const key = String(query.key || "");
-  const kind = KEY.test(key) ? "upload" : SHARED.test(key) ? "shared" : null;
-  if (!kind || !verify(secret, kind, key, query.ticket)) throw new HttpError(403, "not your upload");
+  if (!KEY.test(key) || !verify(secret, "shared", key, query.ticket)) throw new HttpError(403, "not your upload");
   if (!(await removeObject(cfg, key, fetchImpl))) throw new UpstreamError("Hippius", 502, "Hippius delete failed");
   return { deleted: true };
 }

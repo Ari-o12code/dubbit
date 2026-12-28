@@ -2,18 +2,20 @@ import { buildCues, toSrt, toVtt, toAss } from "./cues.js";
 import { planDub } from "./dubplan.js";
 import { decodeToMono16k, findWindows, wordsFromChunks, encodeWav, formatBytes } from "./audio.js";
 import { decodeClip, renderDub } from "./mix.js";
-import { muxPlan, canBurn } from "./video.js";
+import { canBurn } from "./video.js";
+import { buildVideo, burnShare, MAX_BUILD_BYTES } from "./build.js";
 import { voiceFor, voiceChoice } from "./voices.js";
 import { optional, retry, PlainError, plainMessage } from "./flow.js";
 import { voiceLines } from "./dub.js";
 import { loadSample } from "./sample.js";
 import { createSound } from "./sound.js";
+import { createShare } from "./share.js";
+import { putOnline, getLink } from "./online.js";
 import { decideLanguage, languageMessage, nextTarget, subtitlesOnly } from "./language.js";
 import { createUpdateCheck, saveChoices, takeChoices } from "./update.js";
 
 const MAX_BYTES = 500 * 1024 * 1024;
 const MAX_SECONDS = 15 * 60;
-const COMPRESS_MAX_SECONDS = 10 * 60;
 
 const $ = (id) => document.getElementById(id);
 const els = {
@@ -34,10 +36,11 @@ let running = false;
 let building = false;
 let downloaded = false;
 let unsureFile = null;
+let sharing = 0;
 const urls = [];
 
-async function api(path, body) {
-  const res = await fetch(path, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {}).catch(() => {
+async function api(path, body, method = "GET") {
+  const res = await fetch(path, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : { method }).catch(() => {
     throw new PlainError("Dubbit couldn't be reached. Check your connection and try again.", { retry: true });
   });
   if (!res.ok) {
@@ -72,7 +75,7 @@ async function init() {
   watchVersion();
 }
 
-const OPTIONS = ["speech", "storage", "compress"];
+const OPTIONS = ["speech"];
 const session = (() => { try { return window.sessionStorage; } catch { return null; } })();
 
 function restoreChoices() {
@@ -94,7 +97,7 @@ const update = createUpdateCheck({
     const res = await fetch("/version.json", { cache: "no-store" });
     return res.ok ? (await res.json()).version : null;
   },
-  busy: () => running || building,
+  busy: () => running || building || sharing > 0,
   onChange: (show) => {
     els.update.hidden = !show;
     document.body.classList.toggle("has-update", show);
@@ -108,7 +111,7 @@ function watchVersion() {
 }
 
 els.refresh.addEventListener("click", () => {
-  if (running || building) return;
+  if (running || building || sharing) return;
   if (last && !downloaded && !confirm("Refreshing clears this result. Download what you need first, or press OK to refresh now.")) return;
   saveChoices(session, {
     source: els.source.value,
@@ -127,7 +130,7 @@ const chosen = (key) => Boolean(status[key] && opt(key)?.checked);
 const voiceLang = (target) => (target === "auto" ? "en" : target);
 
 function setupOptions() {
-  for (const key of ["speech", "storage", "compress"]) {
+  for (const key of OPTIONS) {
     const box = opt(key);
     box.checked = Boolean(status[key]);
     box.disabled = !status[key];
@@ -157,8 +160,6 @@ function setupOptions() {
     if (status.speech && voiceFor(voiceLang(els.target.value))) opt("speech").checked = true;
     sync();
   });
-  opt("compress").onchange = () => { if (opt("compress").checked) opt("storage").checked = true; };
-  opt("storage").onchange = () => { if (!opt("storage").checked) opt("compress").checked = false; };
   sync();
 }
 
@@ -345,40 +346,6 @@ function transcribe(samples, language, s) {
   });
 }
 
-function removeUpload(target) {
-  const q = `key=${encodeURIComponent(target.key)}&ticket=${encodeURIComponent(target.ticket)}`;
-  fetch(`/api/upload?${q}`, { method: "DELETE" }).catch(() => {});
-}
-
-function upload(f, s) {
-  const ext = f.name.split(".").pop().toLowerCase();
-  return api("/api/upload", { kind: "source", ext, size: f.size }).then((r) => r.json()).then(
-    (target) => new Promise((resolve, reject) => {
-      const xhr = new XMLHttpRequest();
-      xhr.open("PUT", target.putUrl);
-      xhr.upload.onprogress = (e) => e.lengthComputable && s.progress(e.loaded / e.total);
-      const down = () => reject(new PlainError("Online storage isn't available right now."));
-      xhr.onload = () => (xhr.status < 300 ? resolve(target) : down());
-      xhr.onerror = down;
-      xhr.send(f);
-    })
-  );
-}
-
-async function compress(target, s) {
-  const { id, ticket } = await (await api("/api/compress", { key: target.key, ticket: target.ticket, level: "High" })).json();
-  for (let i = 0; i < 180; i++) {
-    await new Promise((r) => setTimeout(r, 5000));
-    const st = await (await api(`/api/compress?id=${encodeURIComponent(id)}&ticket=${encodeURIComponent(ticket)}`)).json();
-    s.note(st.state);
-    if (st.done) {
-      if (st.state !== "completed") throw new PlainError(st.error || "The compressed copy isn't available right now.");
-      return st.downloadUrl;
-    }
-  }
-  throw new PlainError("The compressed copy took too long, so it was skipped.");
-}
-
 async function speakLine(text, voice, lang) {
   const res = await api("/api/speak", { text, voice, lang });
   return decodeClip(await res.arrayBuffer()).catch(() => {
@@ -468,7 +435,42 @@ els.flip.addEventListener("change", () => {
   soundNote();
 });
 
+const share = createShare({
+  wrap: $("share"), toggle: $("shareToggle"), panel: $("sharePanel"), choices: $("shareChoices"), retry: $("shareRetry"), copy: $("shareCopy"), open: $("shareOpen"),
+  stop: $("shareStop"), note: $("shareNote"), status: $("shareStatus"),
+}, {
+  copyText: (text) => navigator.clipboard.writeText(text),
+  remove: ({ key, ticket }) => api(`/api/upload?key=${encodeURIComponent(key)}&ticket=${encodeURIComponent(ticket)}`, null, "DELETE"),
+});
+
 const warnLeave = (e) => { e.preventDefault(); e.returnValue = ""; };
+
+// Stops the leave warning once nothing is being worked on.
+function mayLeave() {
+  if (!running && !building && !sharing) window.removeEventListener("beforeunload", warnLeave);
+  update.refresh();
+}
+
+// Puts the finished video online. Runs only when someone presses Share, and stops if they move on.
+async function makeShared({ file, duration, size, cues, lang, dubWav }, note, wanted) {
+  sharing++;
+  update.refresh();
+  window.addEventListener("beforeunload", warnLeave);
+  try {
+    const built = await buildVideo({ file, cues, lang, size, dubWav, burn: burnShare(duration, cues), mp4: true }, { note });
+    if (!wanted()) return null;
+    note("Storing it on Hippius");
+    const stored = await using("storage", () => putOnline(new Blob([built.data], { type: "video/mp4" }), {
+      api, onProgress: (p) => note(`Storing it on Hippius, ${Math.round(p * 100)}%`),
+    }));
+    if (!wanted()) return { file: stored };
+    note("Making a smaller copy with Vidaio");
+    return await using("compress", () => getLink(stored, { api }));
+  } finally {
+    sharing--;
+    mayLeave();
+  }
+}
 
 function clearResult() {
   els.result.classList.add("hidden");
@@ -478,9 +480,12 @@ function clearResult() {
   urls.splice(0).forEach((u) => URL.revokeObjectURL(u));
   last = null;
   els.makeNote.textContent = "";
+  share.hide();
 }
 
 async function run() {
+  const source = els.source.value;
+  const video = { file, duration, size };
   running = true;
   update.refresh();
   unlockAudio();
@@ -494,44 +499,17 @@ async function run() {
   clearResult();
   const target = els.target.value;
   let lang = target;
-  const source = els.source.value;
 
-  const want = { speech: chosen("speech"), storage: chosen("storage"), compress: chosen("compress") };
-
-  let side;
-  const startSide = () => (side = (async () => {
-    if (!want.storage) return;
-    const up = step("Upload to Hippius storage (SN75)").start();
-    const stored = await optional(up, () => using("storage", () => upload(file, up)));
-    if (stored.ok) up.done();
-    try {
-      if (want.compress) await compressStep(stored);
-    } finally {
-      if (stored.ok) removeUpload(stored.value);
-    }
-  })());
-  // With Detect, nothing is uploaded or counted until the language is known.
-  if (source !== "auto") startSide();
-
-  async function compressStep(stored) {
-    const c = step("Compress a light copy with Vidaio (SN85)").start();
-    if (!stored.ok) return c.skip("Skipped, because the upload didn't finish.");
-    if (duration > COMPRESS_MAX_SECONDS) return c.skip("Skipped, the compressed copy takes videos up to 10 minutes.");
-    const made = await optional(c, () => using("compress", () => compress(stored.value, c)));
-    if (made.ok) {
-      c.done();
-      addDownload("Compressed Video (AV1)", made.value);
-    }
-  }
+  const want = { speech: chosen("speech") };
 
   let cur;
   try {
     const a = (cur = step("Pull out the audio").start());
-    const samples = decoded?.file === file ? decoded.samples : await decodeToMono16k(file, (t) => a.note(t)).catch(() => {
+    const samples = decoded?.file === video.file ? decoded.samples : await decodeToMono16k(video.file, (t) => a.note(t)).catch(() => {
       throw new PlainError("This browser couldn't read the sound in this video.");
     });
-    decoded = { file, samples };
-    a.done(`${formatBytes(samples.length * 2)} of speech audio instead of ${formatBytes(file.size)} of video`);
+    decoded = { file: video.file, samples };
+    a.done(`${formatBytes(samples.length * 2)} of speech audio instead of ${formatBytes(video.file.size)} of video`);
 
     const t = (cur = step("Transcribe on this device").start());
     // A failed try drops its worker, so each retry starts a fresh one. Earlier steps aren't repeated.
@@ -549,16 +527,15 @@ async function run() {
         throw new PlainError(languageMessage(heard.reason));
       }
       spoken = heard.code;
-      startSide();
     }
     // The select stays on Auto, so the next video is judged afresh.
     lang = nextTarget(spoken, target);
     if (!Object.hasOwn(status.languages, lang)) lang = "en";
     const voice = voiceChoice(lang, els.voice.value).value;
-    const only = subtitlesOnly({ spoken, target: lang, file, unsureFile });
+    const only = subtitlesOnly({ spoken, target: lang, file: video.file, unsureFile });
     want.speech = want.speech && Boolean(voice) && !only;
     const words = await retry(() => transcribe(samples, spoken, t), tries);
-    const cues = buildCues([{ words }], duration);
+    const cues = buildCues([{ words }], video.duration);
     if (!cues.length) throw new PlainError("No speech was found in this video.");
     t.done(`${cues.length} lines`);
 
@@ -583,8 +560,8 @@ async function run() {
         v.done();
         const m = step("Mix the dubbed track").start();
         const mixed = await optional(m, async () => {
-          const plan = planDub(translated, voiced.value.map((c) => c.duration), duration);
-          const out = await renderDub({ duration, plan, clips: voiced.value });
+          const plan = planDub(translated, voiced.value.map((c) => c.duration), video.duration);
+          const out = await renderDub({ duration: video.duration, plan, clips: voiced.value });
           return { plan, wav: encodeWav(out.samples, out.rate) };
         });
         if (mixed.ok) {
@@ -595,8 +572,11 @@ async function run() {
         }
       }
     }
-    last = { file, size, cues: translated, lang, dubWav };
-    showResult(file, translated, dubUrl, lang, spoken);
+    last = { file: video.file, size: video.size, cues: translated, lang, dubWav };
+    showResult(video.file, translated, dubUrl, lang, spoken);
+    if (status.storage && video.file.size <= MAX_BUILD_BYTES) {
+      share.offer((note, wanted) => makeShared({ ...video, cues: translated, lang, dubWav }, note, wanted));
+    }
   } catch (err) {
     const msg = plainMessage(err);
     if (cur) cur.fail(msg);
@@ -604,12 +584,10 @@ async function run() {
     els.start.textContent = "Try Again";
   } finally {
     els.start.disabled = false;
-    await side;
     els.sample.disabled = false;
-    window.removeEventListener("beforeunload", warnLeave);
     els.keepOpen.classList.add("hidden");
     running = false;
-    update.refresh();
+    mayLeave();
   }
 }
 
@@ -646,75 +624,39 @@ els.start.addEventListener("click", run);
 els.sample.addEventListener("click", showSample);
 init();
 
-const MAX_VIDEO_BYTES = 300 * 1024 * 1024;
-
 async function makeVideo() {
   if (!last) return;
-  const { file, size } = last;
-  if (file.size > MAX_VIDEO_BYTES) {
+  if (last.file.size > MAX_BUILD_BYTES) {
     els.makeNote.textContent = "Videos over 300 MB are too big to build in the browser. The subtitle files below still work.";
     return;
   }
-  const ext = (file.name.split(".").pop() || "mp4").toLowerCase();
-  const dub = Boolean(last.dubWav && els.useDub.checked);
+  const { file: video, lang, cues, size: frame } = last;
   const burn = els.burn.checked;
-  const plan = muxPlan({ ext, lang: last.lang, dub, burn });
-  const subs = { "subs.srt": toSrt(last.cues), "subs.vtt": toVtt(last.cues), "subs.ass": toAss(last.cues, size) };
-  const files = { [`in.${ext}`]: new Uint8Array(await file.arrayBuffer()), [plan.subs]: new TextEncoder().encode(subs[plan.subs]) };
-  if (dub) files["dub.wav"] = new Uint8Array(last.dubWav.slice(0));
-  let fallback = null;
-  if (!burn) {
-    const re = muxPlan({ ext, lang: last.lang, dub, reencode: true });
-    fallback = { args: re.args, output: re.output };
-    files[re.subs] ??= new TextEncoder().encode(subs[re.subs]);
-  }
-
   els.makeVideo.disabled = true;
   building = true;
   update.refresh();
   window.addEventListener("beforeunload", warnLeave);
-  const worker = new Worker("/js/mux-worker.js", { type: "module" });
-  let timer;
-  const finish = (msg) => {
-    clearTimeout(timer);
-    worker.terminate();
+  try {
+    const made = await buildVideo(
+      { file: video, cues, lang, size: frame, dubWav: els.useDub.checked ? last.dubWav : null, burn },
+      { note: (t) => { els.makeNote.textContent = `${t}. Keep this tab open.`; } },
+    );
+    const url = blobUrl(made.data, made.type);
+    const name = `${video.name.replace(/\.[^.]+$/, "")}.${lang}${burn ? ".subtitled" : ""}.${made.ext}`;
+    addDownload(`Your Video (${made.ext.toUpperCase()})`, url, name);
+    downloaded = true;
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    a.click();
+    els.makeNote.textContent = burn ? "Done. The subtitles are part of the picture." : "Done. Turn the subtitles on in your video player if they don't show.";
+  } catch (err) {
+    els.makeNote.textContent = `${plainMessage(err, "The video couldn't be built.")} The subtitle files below still work.`;
+  } finally {
     els.makeVideo.disabled = false;
     building = false;
-    update.refresh();
-    window.removeEventListener("beforeunload", warnLeave);
-    if (msg) els.makeNote.textContent = msg;
-  };
-  const watch = () => {
-    clearTimeout(timer);
-    timer = setTimeout(() => finish("Building the video stopped responding. Try again."), 120_000);
-  };
-  watch();
-  els.makeNote.textContent = "Getting the video tools ready. Keep this tab open.";
-  worker.onerror = (e) => { e.preventDefault(); finish("The video tools couldn't load. Try again."); };
-  worker.onmessage = ({ data }) => {
-    watch();
-    if (data.type === "stage") els.makeNote.textContent = `${data.text}. Keep this tab open.`;
-    if (data.type === "progress" && data.progress > 0 && data.progress <= 1) {
-      els.makeNote.textContent = `Building the video, ${Math.round(data.progress * 100)}%. Keep this tab open.`;
-    }
-    if (data.type === "error") finish("The video couldn't be built. The subtitle files below still work.");
-    if (data.type === "done") {
-      const outExt = !data.converted && plan.output.endsWith(".webm") ? "webm" : "mp4";
-      const type = outExt === "webm" ? "video/webm" : "video/mp4";
-      const base = file.name.replace(/\.[^.]+$/, "");
-      const url = blobUrl(data.data, type);
-      const name = `${base}.${last.lang}${burn ? ".subtitled" : ""}.${outExt}`;
-      addDownload(`Your Video (${outExt.toUpperCase()})`, url, name);
-      downloaded = true;
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = name;
-      a.click();
-      finish(burn ? "Done. The subtitles are part of the picture." : "Done. Turn the subtitles on in your video player if they don't show.");
-    }
-  };
-  const transfer = Object.values(files).map((f) => f.buffer);
-  worker.postMessage({ files, args: plan.args, output: plan.output, fallback }, transfer);
+    mayLeave();
+  }
 }
 
 els.makeVideo.addEventListener("click", makeVideo);

@@ -17,7 +17,7 @@ Live app: https://dubbit.pinkbunny.app
 1. The browser takes the audio out of the video and transcribes it with Whisper in a Web Worker. Dubbit can detect the spoken language or use the one you choose.
 2. Kitani translates the subtitle lines. Lines are matched by number, and missing lines are asked for again.
 3. Chutes voices each line, and the browser places it at the time the line was spoken.
-4. If storage is on, the video is uploaded to Hippius and Vidaio makes a smaller AV1 copy.
+4. Share puts the finished video online. The browser uploads it to Hippius, Vidaio makes a smaller H.264 copy that is saved back to Hippius, and the visitor gets a link that lasts 24 hours.
 
 A video that is already in the target language gets subtitles only.
 
@@ -27,11 +27,11 @@ A video that is already in the target language gets subtitles only.
 - A player that switches between the original sound and the dub
 - Subtitles as SRT, VTT and ASS
 - The dubbed voice as WAV
-- A compressed copy of the video
+- A link to share, which can be stopped at any time
 
 Subtitles come in 17 languages. The dubbed voice covers English, French, Spanish, Portuguese, Italian, Hindi, Japanese and Chinese. Igbo is a target language only, because Whisper can't transcribe it.
 
-Videos can be up to 500 MB and 15 minutes. The compressed copy takes up to 10 minutes, and the finished video is built for files up to 300 MB.
+Videos can be up to 500 MB and 15 minutes. The finished video is built for files up to 300 MB, and Vidaio makes smaller copies of videos up to 10 minutes. A shared video has its subtitles in the picture up to 90 seconds, in Latin and Cyrillic scripts.
 
 ## Run it locally
 
@@ -57,14 +57,16 @@ Put your key in `KITANI_API_KEY` and a model id in `KITANI_MODEL` in `.env`, the
 ## When a service fails
 
 - **Voice:** a failed line is tried up to 3 times. If it still fails, the video comes back with subtitles and no dub.
-- **Storage or compression:** the step is skipped and everything else is delivered.
+- **Compression:** if Vidaio can't make a copy or its daily cap is reached, the link opens the full-size video on Hippius.
+- **Storage:** the page says sharing isn't available. The download and subtitles still work.
 - **Translation:** the run stops with a plain message, because the subtitles need it.
 
 ## Privacy and safety
 
 - Speech is transcribed on the visitor's device. Only subtitle text goes to Kitani and Chutes.
-- An uploaded video goes to a private bucket through a 15-minute signed link. It is deleted when the run ends, and a daily cleanup removes anything left behind.
-- Signed tickets stop one visitor from reading, compressing or deleting another visitor's upload.
+- The video stays on the visitor's device unless they press Share. It then goes to a private bucket through a 15-minute signed link, and opens only through its own 24-hour link.
+- Stop Sharing deletes the online copy at once, and a daily cleanup removes the rest. Vidaio may keep its own copy for up to 10 days.
+- Signed tickets stop one visitor from sharing, compressing or deleting another visitor's video.
 - Every paid call counts against a daily cap, per visitor and in total. If the counter can't be reached, the call is refused.
 - API keys stay on the server, and calls from other sites are refused.
 

@@ -32,9 +32,9 @@ test("expiry is capped at 7 days", () => {
 });
 
 test("object keys only allow known types", () => {
-  assert.match(objectKey("source", "MP4"), /^uploads\/[0-9a-f-]{36}\.mp4$/);
-  assert.throws(() => objectKey("source", "exe"), /unsupported/);
-  assert.throws(() => objectKey("source", "../x"), /unsupported/);
+  assert.match(objectKey("shared", "MP4"), /^shared\/[0-9a-f-]{36}\.mp4$/);
+  assert.throws(() => objectKey("shared", "webm"), /unsupported/);
+  assert.throws(() => objectKey("shared", "../x"), /unsupported/);
 });
 
 test("storage needs bucket and keys", () => {

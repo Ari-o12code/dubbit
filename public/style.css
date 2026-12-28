@@ -169,11 +169,20 @@ button.primary:disabled { background: #3b2330; color: var(--muted); cursor: not-
 .update button:hover { background: var(--pink-hi); }
 body.has-update { padding-bottom: 88px; }
 
-.share { border: 1px solid var(--pink); border-radius: 12px; padding: 12px 14px; margin: 14px 0; }
-.share[hidden] { display: none; }
-.share p { margin: 0; font-weight: 600; font-size: 14px; }
-.share p.small { font-weight: 400; margin-top: 8px; }
-.share-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-.share-row a, .share-row button { font: inherit; font-size: 14px; text-decoration: none; color: var(--ink); border: 1px solid var(--line); background: var(--field); border-radius: 999px; padding: 8px 14px; cursor: pointer; }
-.share-row a { background: var(--pink); border-color: var(--pink); color: #fff; }
-.share-row button:disabled { opacity: 0.5; cursor: default; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; width: 100%; }
+.make p:empty { display: none; }
+.share { position: relative; }
+.share button.plain { margin: 0; padding: 11px 22px; }
+.share button.plain[aria-expanded="true"] { border-color: var(--pink-hi); }
+.share-panel { position: absolute; left: 0; top: calc(100% + 8px); z-index: 10; width: 250px; padding: 6px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 28px rgb(0 0 0 / .5); }
+.share-panel button, .share-panel a { display: block; width: 100%; font: inherit; font-size: 15px; text-align: left; text-decoration: none; color: var(--ink); background: none; border: 0; border-radius: 8px; padding: 11px 12px; cursor: pointer; }
+.share-panel button:hover:not(:disabled), .share-panel a:hover { background: var(--field); }
+.share-panel a:focus-visible { outline: 2px solid var(--pink-hi); outline-offset: 2px; }
+.share-panel .stop { color: var(--bad); }
+.share-panel button:disabled { opacity: .5; cursor: default; }
+.share-panel p { margin: 0; padding: 10px 12px; font-size: 13px; color: var(--muted); }
+#shareChoices { padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+@media (max-width: 560px) {
+  .actions { flex-direction: column; }
+  .share-panel { position: static; width: 100%; margin-top: 8px; box-shadow: none; }
+}

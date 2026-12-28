@@ -1,32 +1,28 @@
 import { toSrt, toVtt, toAss } from "./cues.js";
-import { muxPlan } from "./video.js";
+import { muxPlan, canBurn } from "./video.js";
 import { PlainError } from "./flow.js";
 
 const IDLE = 120_000;
 export const MAX_BUILD_BYTES = 300 * 1024 * 1024;
 export const MAX_SHARE_BURN_SECONDS = 90;
 
-// What the shared copy is made from. Short videos get the subtitles in the picture if the font can
-// draw them. Others keep the picture and take the dub. Anything else shares the original.
-export function shareMode({ bytes, duration, dub, webm, drawable = true }) {
-  if (bytes > MAX_BUILD_BYTES) return "original";
-  if (drawable && duration <= MAX_SHARE_BURN_SECONDS) return "burn";
-  return dub && !webm ? "dub" : "original";
-}
+// Short shared videos get the subtitles in the picture if the font can draw them.
+export const burnShare = (duration, cues) => duration <= MAX_SHARE_BURN_SECONDS && canBurn(cues);
 
-// Builds the finished video in a worker. Resolves with its bytes and type.
-export async function buildVideo({ file, cues, lang, size, dubWav, burn = false, track = true }, { note = () => {}, idle = IDLE } = {}) {
+// Builds the finished video in a worker. Resolves with its bytes and type. mp4 rules out WebM.
+export async function buildVideo({ file, cues, lang, size, dubWav, burn = false, mp4 = false }, { note = () => {}, idle = IDLE } = {}) {
   const ext = (file.name.split(".").pop() || "mp4").toLowerCase();
   const dub = Boolean(dubWav);
-  const plan = muxPlan({ ext, lang, dub, burn, track });
+  const convert = mp4 && ext === "webm";
+  const plan = muxPlan({ ext, lang, dub, burn, reencode: convert });
   const text = { "subs.srt": () => toSrt(cues), "subs.vtt": () => toVtt(cues), "subs.ass": () => toAss(cues, size) };
   const files = { [`in.${ext}`]: new Uint8Array(await file.arrayBuffer()) };
   const add = (name) => { if (name) files[name] ??= new TextEncoder().encode(text[name]()); };
   add(plan.subs);
   if (dub) files["dub.wav"] = new Uint8Array(dubWav.slice(0));
   let fallback = null;
-  if (!burn) {
-    const re = muxPlan({ ext, lang, dub, reencode: true, track });
+  if (!burn && !convert) {
+    const re = muxPlan({ ext, lang, dub, reencode: true });
     fallback = { args: re.args, output: re.output };
     add(re.subs);
   }

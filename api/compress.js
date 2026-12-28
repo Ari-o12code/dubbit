@@ -1,76 +1,96 @@
 import { handler, readJson, HttpError } from "../lib/server.js";
 import { UpstreamError } from "../lib/http.js";
 import { storageConfig, isStorageConfigured, objectKey, signedUrl } from "../lib/storage.js";
-import { objectExists } from "../lib/cleanup.js";
+import { objectExists, readStart, removeObject } from "../lib/cleanup.js";
+import { mp4Seconds } from "../lib/mp4.js";
 import { startCompression, taskStatus } from "../lib/vidaio.js";
 import { ticketKey, sign, verify } from "../lib/ticket.js";
 import { KEY, TICKET_TTL } from "./upload.js";
 import { charge } from "../lib/guard.js";
 
+const LINK_TTL = 24 * 60 * 60;
 const PUT_TTL = 7 * 60 * 60; // Vidaio asks for at least 6 hours
-const SHARE_TTL = 24 * 60 * 60;
+const SOURCE_TTL = 2 * 60 * 60;
+export const COMPRESS_MAX_SECONDS = 10 * 60;
 
-// A job id is Vidaio's task id, plus the name of the shared video when Vidaio saves it to Hippius.
-function parseJob(job) {
-  const [task, name] = String(job).split("~");
-  return { task, shared: /^[0-9a-f-]{36}$/.test(name || "") ? `shared/${name}.mp4` : null };
-}
+const keyOf = (id) => `shared/${id}.mp4`;
+const idOf = (key) => key.slice(7, -4);
 
-async function start(url, putUrl, opts) {
-  try {
-    return { ...(await startCompression(url, { ...opts, putUrl })), saved: true };
-  } catch (err) {
-    if (![400, 422].includes(err.status)) throw err;
-    console.error("Vidaio refused the storage link, compressing without it");
-    return startCompression(url, { ...opts, idempotencyKey: `${opts.idempotencyKey}:plain` });
-  }
-}
-
-export async function runCompress(method, body, query, { env = process.env, before, ...deps } = {}) {
+function setup(env) {
   const cfg = storageConfig(env);
   const secret = ticketKey(env);
   if (!isStorageConfigured(cfg) || !secret) throw new UpstreamError("Hippius", 503, "Hippius is not configured");
-  if (method === "GET") {
-    const job = String(query.id || "");
-    if (!verify(secret, "task", job, query.ticket)) throw new HttpError(403, "not your task");
-    const { task, shared } = parseJob(job);
-    const { credits, delivering, ...st } = await taskStatus(task, deps);
-    if (st.error) {
-      console.error(`Vidaio task failed: ${st.error.slice(0, 200)}`);
-      st.error = "The compressed copy isn't available right now.";
-    }
-    if (st.state !== "completed") return st;
-    if (shared && (await objectExists(cfg, shared, deps.fetchImpl))) {
-      if (credits) console.log(`Vidaio charged ${credits} credits`);
-      return {
-        ...st,
-        link: signedUrl(cfg, "GET", shared, SHARE_TTL),
-        file: { key: shared, ticket: sign(secret, "shared", shared, SHARE_TTL) },
-      };
-    }
-    if (shared && delivering) return { state: "saving", done: false, downloadUrl: null, error: null };
-    if (credits) console.log(`Vidaio charged ${credits} credits, no shared copy`);
-    return st;
-  }
+  // A link to one stored video, with what the visitor needs to delete it.
+  const shared = (key, extra) => ({
+    done: true,
+    link: signedUrl(cfg, "GET", key, LINK_TTL),
+    file: { key, ticket: sign(secret, "shared", key, TICKET_TTL) },
+    ...extra,
+  });
+  return { cfg, secret, shared };
+}
+
+// Has Vidaio make a smaller copy. Whenever it can't, the uploaded video is shared as it is.
+export async function startShare(body, { env = process.env, before, ...deps } = {}) {
+  const { cfg, secret, shared } = setup(env);
   const key = String(body.key || "");
   if (!KEY.test(key)) throw new HttpError(400, "unknown upload");
-  if (!verify(secret, "upload", key, body.ticket)) throw new HttpError(403, "not your upload");
-  if (before) await before();
-  const level = ["Low", "Medium", "High"].includes(body.level) ? body.level : "High";
-  const source = signedUrl(cfg, "GET", key, TICKET_TTL);
-  const opts = { level, idempotencyKey: key, ...deps };
-  const shared = body.share === true ? objectKey("shared", "mp4") : null;
-  const { id, saved } = shared ? await start(source, signedUrl(cfg, "PUT", shared, PUT_TTL), opts) : await startCompression(source, opts);
-  const job = saved ? `${id}~${shared.slice(7, -4)}` : id;
-  return { id: job, ticket: sign(secret, "task", job, 3 * 60 * 60) };
+  if (!verify(secret, "shared", key, body.ticket)) throw new HttpError(403, "not your upload");
+  const start = await readStart(cfg, key, 4096, deps.fetchImpl);
+  if (!start) throw new UpstreamError("Hippius", 502, "the upload could not be read back");
+  const seconds = mp4Seconds(start);
+  if (!seconds) {
+    await removeObject(cfg, key, deps.fetchImpl).catch(() => {});
+    throw new HttpError(400, "Only a finished video can be shared.");
+  }
+  const plain = (why) => shared(key, { compressed: false, why });
+  if (body.plain === true) return plain("unavailable");
+  if (seconds > COMPRESS_MAX_SECONDS) return plain("length");
+  try {
+    if (before) await before();
+  } catch (err) {
+    console.error(`Vidaio skipped: ${err.message}`);
+    return plain(err instanceof HttpError || /daily limit said/.test(err.message) ? "limit" : "unavailable");
+  }
+  const out = objectKey("shared", "mp4");
+  try {
+    // H.264, because people open the link on devices we don't know.
+    const { id } = await startCompression(signedUrl(cfg, "GET", key, SOURCE_TTL), {
+      codec: "h264", idempotencyKey: key, putUrl: signedUrl(cfg, "PUT", out, PUT_TTL), ...deps,
+    });
+    const job = `${id}~${idOf(key)}~${idOf(out)}`;
+    return { done: false, id: job, ticket: sign(secret, "task", job, SOURCE_TTL) };
+  } catch (err) {
+    console.error(`Vidaio skipped: ${err.message}`);
+    return plain("unavailable");
+  }
+}
+
+export async function shareStatus(query, { env = process.env, ...deps } = {}) {
+  const { cfg, secret, shared } = setup(env);
+  const job = String(query.id || "");
+  if (!verify(secret, "task", job, query.ticket)) throw new HttpError(403, "not your task");
+  const [task, source, made] = job.split("~");
+  const st = await taskStatus(task, deps);
+  if (!st.done) return { done: false, state: st.state };
+  if (st.error) console.error(`Vidaio task failed: ${st.error.slice(0, 200)}`);
+  if (st.credits) console.log(`Vidaio charged ${st.credits} credits`);
+  if (st.state === "completed") {
+    if (await objectExists(cfg, keyOf(made), deps.fetchImpl)) {
+      await removeObject(cfg, keyOf(source), deps.fetchImpl).catch(() => {});
+      return shared(keyOf(made), { compressed: true });
+    }
+    if (st.delivering) return { done: false, state: "saving" };
+    console.error("Vidaio's copy never reached Hippius");
+  }
+  return shared(keyOf(source), { compressed: false, why: "unavailable" });
 }
 
 export default handler({
   methods: ["GET", "POST"],
   limit: 30,
   run: async function compress(req) {
-    const query = Object.fromEntries(new URL(req.url, "http://x").searchParams);
-    const body = req.method === "POST" ? await readJson(req) : {};
-    return runCompress(req.method, body, query, { before: () => charge("compress", req, 1) });
+    if (req.method === "GET") return shareStatus(Object.fromEntries(new URL(req.url, "http://x").searchParams));
+    return startShare(await readJson(req), { before: () => charge("compress", req, 1) });
   },
 });

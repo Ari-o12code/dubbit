@@ -11,12 +11,12 @@ export function canBurn(cues) {
 }
 
 // ffmpeg arguments for the finished video. Soft subtitles copy the picture, so they are fast;
-// burned-in subtitles re-encode it. track: false leaves the subtitles out.
-export function muxPlan({ ext, lang, dub = false, burn = false, reencode = false, track = true }) {
+// burned-in subtitles re-encode it.
+export function muxPlan({ ext, lang, dub = false, burn = false, reencode = false }) {
   const webm = ext === "webm" && !burn && !reencode;
   const output = webm ? "out.webm" : "out.mp4";
-  const soft = !burn && track;
-  const subs = burn ? "subs.ass" : !soft ? null : webm ? "subs.vtt" : "subs.srt";
+  const soft = !burn;
+  const subs = burn ? "subs.ass" : webm ? "subs.vtt" : "subs.srt";
   const args = ["-i", `in.${ext}`];
   if (dub) args.push("-i", "dub.wav");
   if (soft) args.push("-i", subs);
