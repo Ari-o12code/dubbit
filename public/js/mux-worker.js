@@ -39,7 +39,8 @@ self.onmessage = async ({ data }) => {
     if (!out) throw new Error("this file's format isn't supported");
     self.postMessage({ type: "done", data: out, converted }, [out.buffer]);
   } catch (err) {
-    self.postMessage({ type: "error", message: String(err?.message || err) });
+    console.error(err);
+    self.postMessage({ type: "error" });
   } finally {
     for (const name of [...names, data.output, data.fallback?.output]) {
       try { if (name) f?.FS.unlink(name); } catch {}

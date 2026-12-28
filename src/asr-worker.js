@@ -90,7 +90,8 @@ self.onmessage = async ({ data }) => {
     else await transcribe(data);
   } catch (err) {
     loading = undefined;
-    self.postMessage({ type: "error", message: String(err?.message || err) });
+    console.error(err);
+    self.postMessage({ type: "error", message: "The speech model stopped working. Try again." });
   }
 };
 

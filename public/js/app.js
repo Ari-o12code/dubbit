@@ -4,7 +4,8 @@ import { decodeToMono16k, findWindows, wordsFromChunks, encodeWav, formatBytes }
 import { decodeClip, renderDub } from "./mix.js";
 import { muxPlan } from "./video.js";
 import { voiceFor, voiceChoice } from "./voices.js";
-import { optional, inLanes, retry } from "./flow.js";
+import { optional, retry, PlainError, plainMessage } from "./flow.js";
+import { voiceLines } from "./dub.js";
 import { createSound } from "./sound.js";
 import { decideLanguage, languageMessage, nextTarget, subtitlesOnly } from "./language.js";
 import { createUpdateCheck, saveChoices, takeChoices } from "./update.js";
@@ -12,7 +13,6 @@ import { createUpdateCheck, saveChoices, takeChoices } from "./update.js";
 const MAX_BYTES = 500 * 1024 * 1024;
 const MAX_SECONDS = 15 * 60;
 const COMPRESS_MAX_SECONDS = 10 * 60;
-const SPEAK_CONCURRENCY = 3;
 
 const $ = (id) => document.getElementById(id);
 const els = {
@@ -35,10 +35,12 @@ let unsureFile = null;
 const urls = [];
 
 async function api(path, body) {
-  const res = await fetch(path, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {});
+  const res = await fetch(path, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {}).catch(() => {
+    throw new PlainError("Dubbit couldn't be reached. Check your connection and try again.", { retry: true });
+  });
   if (!res.ok) {
-    const msg = (await res.json().catch(() => ({}))).error || `request failed (${res.status})`;
-    throw new Error(msg);
+    const { error, retry } = await res.json().catch(() => ({}));
+    throw new PlainError(error || "This step isn't available right now.", { retry: retry ?? res.status >= 500 });
   }
   return res;
 }
@@ -54,11 +56,11 @@ async function init() {
   try {
     status = await (await api("/api/status")).json();
   } catch {
-    status = { languages: { en: "English" } };
+    status = { languages: { en: "English" }, spoken: ["en"] };
   }
   option(els.target, "auto", "Auto (English or French)");
   for (const [code, name] of Object.entries(status.languages)) {
-    option(els.source, code, name);
+    if (status.spoken?.includes(code)) option(els.source, code, name);
     option(els.target, code, name);
   }
   els.target.value = "auto";
@@ -243,9 +245,9 @@ function speechModel() {
   worker.onmessage = ({ data }) => send(data);
   worker.onerror = (e) => {
     e.preventDefault();
-    send({ type: "error", message: `the speech model couldn't load (${e.message || "network or browser error"}). Try again.` });
+    send({ type: "error", message: "The speech model couldn't load. Try again." });
   };
-  worker.onmessageerror = () => send({ type: "error", message: "the speech model sent an unreadable reply. Try again." });
+  worker.onmessageerror = () => send({ type: "error", message: "The speech model stopped working. Try again." });
   worker.postMessage({ type: "warm" });
   asr = m;
   return m;
@@ -291,16 +293,16 @@ function detectLanguage(samples, s) {
     };
     const watch = (ms, msg) => {
       clearTimeout(timer);
-      timer = setTimeout(() => stop(new Error(msg)), ms);
+      timer = setTimeout(() => stop(new PlainError(msg)), ms);
     };
-    watch(m.ready ? IDLE_LIMIT : START_LIMIT, "the speech model didn't start. Check your connection and try again.");
+    watch(m.ready ? IDLE_LIMIT : START_LIMIT, "The speech model didn't start. Check your connection and try again.");
     if (m.model && !m.ready) s.note(modelNote(m.model)).progress(m.model.loaded / m.model.total);
     m.listener = (data) => {
-      watch(IDLE_LIMIT, "the speech model stopped responding. Check your connection and try again.");
+      watch(IDLE_LIMIT, "The speech model stopped responding. Check your connection and try again.");
       if (data.type === "stage") s.note(data.text);
       if (data.type === "model") s.note(modelNote(data)).progress(data.loaded / data.total);
       if (data.type === "language") stop(null, data.scores);
-      if (data.type === "error") stop(new Error(data.message));
+      if (data.type === "error") stop(new PlainError(data.message));
     };
     m.worker.postMessage({ type: "detect", samples, windows: findWindows(samples).map(({ from, to }) => ({ from, to })) });
   });
@@ -320,13 +322,13 @@ function transcribe(samples, language, s) {
     };
     const watch = (ms, msg) => {
       clearTimeout(timer);
-      timer = setTimeout(() => stop(new Error(msg)), ms);
+      timer = setTimeout(() => stop(new PlainError(msg)), ms);
     };
-    if (m.ready) watch(IDLE_LIMIT, "transcription stopped responding. Try again.");
-    else watch(START_LIMIT, "the speech model didn't start. Check your connection and try again.");
+    if (m.ready) watch(IDLE_LIMIT, "Transcription stopped responding. Try again.");
+    else watch(START_LIMIT, "The speech model didn't start. Check your connection and try again.");
     if (m.model && !m.ready) s.note(modelNote(m.model)).progress(m.model.loaded / m.model.total);
     m.listener = (data) => {
-      watch(IDLE_LIMIT, "transcription stopped responding. Check your connection and try again.");
+      watch(IDLE_LIMIT, "Transcription stopped responding. Check your connection and try again.");
       if (data.type === "stage") s.note(data.text);
       if (data.type === "model") s.note(modelNote(data)).progress(data.loaded / data.total);
       if (data.type === "window") {
@@ -335,7 +337,7 @@ function transcribe(samples, language, s) {
         s.note(`${data.index + 1} of ${data.count} parts`).progress((data.index + 1) / data.count);
       }
       if (data.type === "done") stop(null, words);
-      if (data.type === "error") stop(new Error(data.message));
+      if (data.type === "error") stop(new PlainError(data.message));
     };
     m.worker.postMessage({ samples, windows: windows.map(({ from, to }) => ({ from, to })), language });
   });
@@ -353,7 +355,7 @@ function upload(f, s) {
       const xhr = new XMLHttpRequest();
       xhr.open("PUT", target.putUrl);
       xhr.upload.onprogress = (e) => e.lengthComputable && s.progress(e.loaded / e.total);
-      const down = () => reject(new Error("Online storage isn't available right now."));
+      const down = () => reject(new PlainError("Online storage isn't available right now."));
       xhr.onload = () => (xhr.status < 300 ? resolve(target) : down());
       xhr.onerror = down;
       xhr.send(f);
@@ -368,20 +370,17 @@ async function compress(target, s) {
     const st = await (await api(`/api/compress?id=${encodeURIComponent(id)}&ticket=${encodeURIComponent(ticket)}`)).json();
     s.note(st.state);
     if (st.done) {
-      if (st.state !== "completed") throw new Error(st.error || "The compressed copy isn't available right now.");
+      if (st.state !== "completed") throw new PlainError(st.error || "The compressed copy isn't available right now.");
       return st.downloadUrl;
     }
   }
-  throw new Error("The compressed copy took too long, so it was skipped.");
+  throw new PlainError("The compressed copy took too long, so it was skipped.");
 }
 
-async function voiceLines(cues, voice, lang, s) {
-  let done = 0;
-  return inLanes(cues, SPEAK_CONCURRENCY, async (cue) => {
-    const res = await api("/api/speak", { text: cue.text, voice, lang });
-    const clip = await decodeClip(await res.arrayBuffer());
-    s.note(`${++done} of ${cues.length} lines`).progress(done / cues.length);
-    return clip;
+async function speakLine(text, voice, lang) {
+  const res = await api("/api/speak", { text, voice, lang });
+  return decodeClip(await res.arrayBuffer()).catch(() => {
+    throw new PlainError("The dubbed voice isn't available right now.", { retry: true });
   });
 }
 
@@ -515,7 +514,7 @@ async function run() {
   try {
     const a = (cur = step("Pull out the audio").start());
     const samples = decoded?.file === file ? decoded.samples : await decodeToMono16k(file, (t) => a.note(t)).catch(() => {
-      throw new Error("This browser couldn't read the sound in this video.");
+      throw new PlainError("This browser couldn't read the sound in this video.");
     });
     decoded = { file, samples };
     a.done(`${formatBytes(samples.length * 2)} of speech audio instead of ${formatBytes(file.size)} of video`);
@@ -533,7 +532,7 @@ async function run() {
       if (!heard.ok) {
         unsureFile = file;
         els.source.focus();
-        throw new Error(languageMessage(heard.reason));
+        throw new PlainError(languageMessage(heard.reason));
       }
       spoken = heard.code;
       startSide();
@@ -546,7 +545,7 @@ async function run() {
     want.speech = want.speech && Boolean(voice) && !only;
     const words = await retry(() => transcribe(samples, spoken, t), tries);
     const cues = buildCues([{ words }], duration);
-    if (!cues.length) throw new Error("No speech was found in this video.");
+    if (!cues.length) throw new PlainError("No speech was found in this video.");
     t.done(`${cues.length} lines`);
 
     const tr = (cur = step("Translate with Kitani (SN132)").start());
@@ -562,7 +561,10 @@ async function run() {
     cur = null;
     if (want.speech) {
       const v = step("Voice the dub with Chutes (SN64)").start();
-      const voiced = await optional(v, () => using("speech", () => voiceLines(translated, voice, lang, v)));
+      const voiced = await optional(v, () => using("speech", () => voiceLines(translated, {
+        speak: (cue) => speakLine(cue.text, voice, lang),
+        onLine: (n) => v.note(`${n} of ${translated.length} lines`).progress(n / translated.length),
+      })));
       if (voiced.ok) {
         v.done();
         const m = step("Mix the dubbed track").start();
@@ -582,7 +584,7 @@ async function run() {
     last = { cues: translated, lang, dubWav };
     showResult(translated, dubUrl, lang, spoken);
   } catch (err) {
-    const msg = err?.message || "Something went wrong.";
+    const msg = plainMessage(err);
     if (cur) cur.fail(msg);
     else step("Stopped").fail(msg);
     els.start.textContent = "Try again";
@@ -649,7 +651,7 @@ async function makeVideo() {
     if (data.type === "progress" && data.progress > 0 && data.progress <= 1) {
       els.makeNote.textContent = `Building the video, ${Math.round(data.progress * 100)}%. Keep this tab open.`;
     }
-    if (data.type === "error") finish(`The video couldn't be built: ${data.message}.`);
+    if (data.type === "error") finish("The video couldn't be built. The subtitle files below still work.");
     if (data.type === "done") {
       const outExt = !data.converted && plan.output.endsWith(".webm") ? "webm" : "mp4";
       const type = outExt === "webm" ? "video/webm" : "video/mp4";

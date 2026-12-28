@@ -1,12 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { optional, inLanes } from "../public/js/flow.js";
+import { optional, inLanes, retry, plainMessage, PlainError, GENERIC } from "../public/js/flow.js";
 
 const fakeStep = () => ({ skipped: null, skip(t) { this.skipped = t; return this; } });
 
 test("an optional step that fails is skipped with its reason and the run goes on", async () => {
   const s = fakeStep();
-  const r = await optional(s, async () => { throw new Error("The dubbed voice isn't available right now."); });
+  const r = await optional(s, async () => { throw new PlainError("The dubbed voice isn't available right now."); });
   assert.equal(r.ok, false);
   assert.equal(s.skipped, "The dubbed voice isn't available right now.");
   const good = await optional(fakeStep(), async () => 42);
@@ -40,7 +40,6 @@ test("one failed voice line fails the whole batch and stops new requests", async
 });
 
 test("a failed load is tried again with a pause, and the last error shows only when tries run out", async () => {
-  const { retry } = await import("../public/js/flow.js");
   const notes = [];
   const waits = [];
   let n = 0;
@@ -53,4 +52,27 @@ test("a failed load is tried again with a pause, and the last error shows only w
   assert.deepEqual(notes, ["2/3", "3/3"]);
   assert.deepEqual(waits, [1500, 1500]);
   await assert.rejects(retry(async (i) => { throw new Error(`fail ${i}`); }, { sleep: async () => {} }), /fail 3/);
+});
+
+test("errors not written for visitors never show, whatever they say", async () => {
+  const logged = [];
+  const orig = console.error;
+  console.error = (e) => logged.push(e);
+  try {
+    const raw = new Error('Language "ig" is not supported. Must be one of: ["en","zh"]');
+    assert.equal(plainMessage(raw), GENERIC);
+    const s = fakeStep();
+    await optional(s, async () => { throw new TypeError("Failed to fetch"); });
+    assert.equal(s.skipped, "This step isn't available right now.");
+    assert.equal(plainMessage(new PlainError("No speech was found in this video.")), "No speech was found in this video.");
+    assert.equal(logged.length, 2);
+  } finally {
+    console.error = orig;
+  }
+});
+
+test("retry stops at once when an error isn't worth another try", async () => {
+  let n = 0;
+  await assert.rejects(retry(async () => { n++; throw new PlainError("limit"); }, { when: (e) => e.retry, sleep: async () => {} }), /limit/);
+  assert.equal(n, 1);
 });
