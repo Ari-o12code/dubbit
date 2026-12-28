@@ -21,7 +21,7 @@ const els = {
   start: $("start"), progress: $("progress"), steps: $("steps"), keepOpen: $("keepOpen"), prep: $("prep"),
   result: $("result"), video: $("video"), dub: $("dub"), useDub: $("useDub"), flip: $("flip"),
   dubLabel: $("dubLabel"), origLabel: $("origLabel"), soundNote: $("soundNote"),
-  sample: $("sample"), sampleNote: $("sampleNote"),
+  sample: $("sample"), sampleNote: $("sampleNote"), madeNote: $("madeNote"),
   update: $("update"), refresh: $("refresh"), downloads: $("downloads"), lines: $("lines"), makeVideo: $("makeVideo"), burn: $("burn"), makeNote: $("makeNote"),
 };
 
@@ -472,6 +472,7 @@ const warnLeave = (e) => { e.preventDefault(); e.returnValue = ""; };
 
 function clearResult() {
   els.result.classList.add("hidden");
+  els.madeNote.textContent = "";
   els.steps.replaceChildren();
   els.downloads.replaceChildren();
   urls.splice(0).forEach((u) => URL.revokeObjectURL(u));
@@ -631,7 +632,8 @@ async function showSample() {
     showResult(s.file, s.cues, blobUrl(s.dubWav, "audio/wav"), s.to, s.from);
     downloaded = true;
     const names = status.languages;
-    els.sampleNote.textContent = `This ${names[s.from] || s.from} video was dubbed into ${names[s.to] || s.to} with Dubbit on ${s.made}.`;
+    els.sampleNote.textContent = "";
+    els.madeNote.textContent = `This ${names[s.from] || s.from} video was dubbed into ${names[s.to] || s.to} with Dubbit on ${s.made}.`;
     els.result.scrollIntoView({ behavior: "smooth", block: "start" });
   } catch (err) {
     els.sampleNote.textContent = plainMessage(err);

@@ -96,6 +96,8 @@ a { color: var(--pink-hi); }
 .options label.nolang span::after { content: " · no voice for this language yet"; }
 .make { display: grid; gap: 10px; margin: 18px 0 14px; justify-items: start; }
 .make .check { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+#madeNote { margin: 0 0 12px; }
+#madeNote:empty { display: none; }
 .make .check:has(:disabled) { opacity: .55; }
 
 main { max-width: 820px; margin: 0 auto; padding: 20px 20px 56px; display: grid; gap: 16px; }
