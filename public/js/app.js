@@ -477,7 +477,7 @@ async function run() {
     const words = await retry(() => transcribe(samples, spoken, t), tries);
     const cues = buildCues([{ words }], duration);
     if (!cues.length) throw new Error("No speech was found in this video.");
-    t.done(source === "auto" ? `${cues.length} lines, heard ${status.languages[spoken]}` : `${cues.length} lines`);
+    t.done(`${cues.length} lines`);
 
     const tr = (cur = step("Translate with Kitani (SN132)").start());
     const translated = await using("translate", async () => (await (await api("/api/translate", { cues, target: lang, source: spoken })).json()).cues);
