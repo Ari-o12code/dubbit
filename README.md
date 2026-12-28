@@ -1,82 +1,79 @@
 # Dubbit
 
-Upload a video. Get subtitles and a dubbed voice in another language.
+Upload a video and get it back with subtitles and a dubbed voice in another language.
 
-Each step runs on a different Bittensor subnet:
+Live app: https://dubbit.pinkbunny.app
 
 | Step | Where it runs |
 |---|---|
-| Transcription | In the browser (Whisper base, word timestamps) |
+| Transcription | In the browser (Whisper base) |
 | Translation | Kitani, SN132 |
-| Dubbed voice | Chutes, SN64 (Kokoro on AudioDojo) |
+| Dubbed voice | Chutes, SN64 (Kokoro) |
 | Storage | Hippius, SN75 |
 | Compressed copy | Vidaio, SN85 |
 
-## How it handles large videos
+## How it works
 
-- The browser pulls out the audio and converts it to 16 kHz mono. Only this audio goes to transcription. A 300 MB video becomes about 2 MB of audio per minute.
-- Transcription runs in a Web Worker, in windows of up to 28 seconds cut at quiet points. The page shows progress for each window.
-- The upload to Hippius and the Vidaio compression run at the same time as transcription.
-- Vidaio returns a compressed AV1 copy for sharing. Vidaio accepts up to 10 minutes of video, or about 6 minutes at 1080p 30 fps.
+1. The browser takes the audio out of the video and transcribes it with Whisper in a Web Worker. Dubbit can detect the spoken language or use the one you choose.
+2. Kitani translates the subtitle lines. Lines are matched by number, and missing lines are asked for again.
+3. Chutes voices each line, and the browser places it at the time the line was spoken.
+4. If storage is on, the video is uploaded to Hippius and Vidaio makes a smaller AV1 copy.
 
-Limits: 500 MB and 15 minutes per video.
+A video that is already in the target language gets subtitles only.
 
-## Outputs
+## What you get
 
-- The person picks what to run: translated subtitles always, plus a dubbed voice, online storage and a compressed copy when those services are set up. Each subnet's tag lights up while it works.
-- Subtitles as SRT, VTT and ASS (for burn-in)
-- The finished video, built in the browser with ffmpeg: subtitles as a track (fast, the picture is copied) or burned into the picture (slower), with the sound the player switch is set to
-- The dubbed voice as WAV: the translated voice alone, without the original sound
-- A preview player with a switch between the original sound and the dubbed voice, kept in sync with the video
-- A compressed copy of the video from Vidaio
+- The finished video, built in the browser with ffmpeg, with subtitles as a track or burned into the picture
+- A player that switches between the original sound and the dub
+- Subtitles as SRT, VTT and ASS
+- The dubbed voice as WAV
+- A compressed copy of the video
 
-## Setup
+Subtitles come in 17 languages. The dubbed voice covers English, French, Spanish, Portuguese, Italian, Hindi, Japanese and Chinese. Igbo is a target language only, because Whisper can't transcribe it.
 
-1. Copy `.env.example` to `.env` and fill in the keys. In Vercel, set the same names under Project Settings > Environment Variables.
-2. Hippius storage (optional). In the Hippius console, under Object Storage, create a master token, then a bucket, then a sub token with Object Read & Write on that bucket. In Vercel, set `HIPPIUS_BUCKET` and put the sub token in `HIPPIUS_ACCESS_KEY_ID` and `HIPPIUS_SECRET_ACCESS_KEY`. For the first deploy, also put the master token in `HIPPIUS_SETUP_ACCESS_KEY_ID` and `HIPPIUS_SETUP_SECRET_ACCESS_KEY`. Each deploy then creates the bucket if it is missing, applies `scripts/cors.json` and reads it back; the build log shows a line that starts with `Hippius:`. After a deploy that shows `CORS confirmed`, you can delete the two setup variables.
+Videos can be up to 500 MB and 15 minutes. The compressed copy takes up to 10 minutes, and the finished video is built for files up to 300 MB.
 
-3. In Vercel, add `dubbit.pinkbunny.app` under Project Settings > Domains. The pinkbunny.app zone already uses Vercel DNS on the same account, so no DNS record is needed.
+## Run it locally
 
-4. Run locally:
+You need Node 20.12 or newer and a Kitani API key.
 
-   ```
-   npm run dev
-   ```
+```
+npm ci
+cp .env.example .env
+npm run build
+npm run dev
+```
 
-## When a service is unavailable
+Put your key in `KITANI_API_KEY` and a model id in `KITANI_MODEL` in `.env`, then open http://localhost:3000. That is enough for translated subtitles. Add the Chutes key for the dubbed voice.
 
-Chutes and Hippius run on prepaid credit. Kitani and Vidaio run on the owner's API keys. Each of the four also has a daily cap, per visitor and in total. When a service is out of credit, reaches a cap or is switched off, Dubbit does this:
+`npm run build` bundles the speech worker and copies the ONNX Runtime and ffmpeg files into `public/`. The Whisper model downloads on first use and the browser caches it.
 
-- **Voice (Chutes SN64):** the voice step is skipped. The visitor still gets the subtitles, the player and the video download, with no dubbed track. If any line fails, the whole voice is skipped, so a half-dubbed video is never delivered.
-- **Storage (Hippius SN75):** the upload step is skipped. Compression is skipped too, because Vidaio reads the video from storage.
-- **Compression (Vidaio SN85):** the compressed copy is skipped. Everything else is delivered.
-- **Translation (Kitani SN132):** the run stops with a plain message, because the subtitles need the translation.
+## Deploy
 
-Visitors see a plain message such as "The dubbed voice isn't available right now." A visitor over their own daily cap is asked to come back tomorrow. The server log keeps only the service name and the status code.
+1. Import the repo in Vercel and add the names from `.env.example` as environment variables.
+2. Run `db/limits.sql` in a Supabase project and set `DUBBIT_LIMITS_URL`, `DUBBIT_LIMITS_KEY` and `DUBBIT_SECRET`. Paid calls are refused until the daily caps work.
+3. For storage and compression, create a Hippius bucket and a token that can read and write it. Put your own domain in `scripts/cors.json`. Set `HIPPIUS_SETUP_ACCESS_KEY_ID` and `HIPPIUS_SETUP_SECRET_ACCESS_KEY` to a master token for one deploy, which applies the CORS rules, then remove them.
 
-The caps and an off switch for each service are in the `dubbit.services` table of the Supabase project in `DUBBIT_LIMITS_URL` (`db/limits.sql` creates it). Set `enabled` to false to switch a service off at once. If the counter can't be reached, paid calls are refused.
+## When a service fails
+
+- **Voice:** a failed line is tried up to 3 times. If it still fails, the video comes back with subtitles and no dub.
+- **Storage or compression:** the step is skipped and everything else is delivered.
+- **Translation:** the run stops with a plain message, because the subtitles need it.
 
 ## Privacy and safety
 
-- Speech is transcribed in the browser. Only subtitle text goes to Kitani and Chutes.
-- Uploads go to a private bucket through a 15-minute signed link. The page deletes the upload when its run ends, and `/api/cleanup` (daily cron, plus a check on new uploads) removes anything older than 2 hours.
-- Each upload and compression job comes with a signed ticket, so one visitor can't start, read or delete another visitor's job.
-- Paid calls are counted against daily caps, keyed by an HMAC of the visitor's IP address, never the address itself.
-- API calls from other sites are refused. Visitors see plain messages; the real cause is logged with the service and status code only.
-- Dependencies are pinned in `package-lock.json` and installed with `npm ci`.
-
-## Speech model files
-
-The browser worker `public/js/asr-worker.js` is built from `src/asr-worker.js` with Transformers.js 4.3.2, and the ONNX Runtime files it loads are copied to `public/ort/`. Vercel runs this step on each deploy through `npm run build`. Run it once before local development:
-
-```
-npm run build
-```
-
-The Whisper model downloads from Hugging Face on first use, and the browser caches it.
+- Speech is transcribed on the visitor's device. Only subtitle text goes to Kitani and Chutes.
+- An uploaded video goes to a private bucket through a 15-minute signed link. It is deleted when the run ends, and a daily cleanup removes anything left behind.
+- Signed tickets stop one visitor from reading, compressing or deleting another visitor's upload.
+- Every paid call counts against a daily cap, per visitor and in total. If the counter can't be reached, the call is refused.
+- API keys stay on the server, and calls from other sites are refused.
 
 ## Tests
 
 ```
 npm test
 ```
+
+## License
+
+[MIT](LICENSE)

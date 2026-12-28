@@ -2,6 +2,8 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join, normalize, resolve } from "node:path";
 
+try { process.loadEnvFile(); } catch {} // .env is optional
+
 const root = resolve("public");
 const routes = ["status", "upload", "translate", "speak", "compress", "cleanup"];
 const types = {
@@ -29,4 +31,4 @@ createServer(async (req, res) => {
     res.statusCode = 404;
     res.end("not found");
   }
-}).listen(process.env.PORT || 3000, () => console.log(`http://localhost:${process.env.PORT || 3000}`));
+}).listen(process.env.PORT || 3000, "localhost", () => console.log(`http://localhost:${process.env.PORT || 3000}`));
