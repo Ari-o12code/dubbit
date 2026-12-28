@@ -435,8 +435,8 @@ function showResult(cues, dubUrl, lang, source) {
   const base = file.name.replace(/\.[^.]+$/, "");
   addDownload("Subtitles (SRT)", blobUrl(toSrt(cues), "application/x-subrip"), `${base}.${lang}.srt`);
   addDownload("Subtitles (VTT)", blobUrl(toVtt(cues), "text/vtt"), `${base}.${lang}.vtt`);
-  addDownload("Burn-in subtitles (ASS)", blobUrl(toAss(cues), "text/plain"), `${base}.${lang}.ass`);
-  if (dubUrl) addDownload("Dubbed voice (WAV)", dubUrl, `${base}.${lang}.dub.wav`);
+  addDownload("Burn-in Subtitles (ASS)", blobUrl(toAss(cues), "text/plain"), `${base}.${lang}.ass`);
+  if (dubUrl) addDownload("Dubbed Voice (WAV)", dubUrl, `${base}.${lang}.dub.wav`);
   sound.setMode("dub");
   soundNote();
 }
@@ -473,7 +473,7 @@ async function run() {
   update.refresh();
   unlockAudio();
   els.start.disabled = true;
-  els.start.textContent = "Translate video";
+  els.start.textContent = "Translate Video";
   els.keepOpen.classList.remove("hidden");
   window.addEventListener("beforeunload", warnLeave);
   els.progress.classList.remove("hidden");
@@ -511,7 +511,7 @@ async function run() {
     const made = await optional(c, () => using("compress", () => compress(stored.value, c)));
     if (made.ok) {
       c.done();
-      addDownload("Compressed video (AV1)", made.value);
+      addDownload("Compressed Video (AV1)", made.value);
     }
   }
 
@@ -592,7 +592,7 @@ async function run() {
     const msg = plainMessage(err);
     if (cur) cur.fail(msg);
     else step("Stopped").fail(msg);
-    els.start.textContent = "Try again";
+    els.start.textContent = "Try Again";
   } finally {
     els.start.disabled = false;
     await side;
@@ -663,7 +663,7 @@ async function makeVideo() {
       const base = file.name.replace(/\.[^.]+$/, "");
       const url = blobUrl(data.data, type);
       const name = `${base}.${last.lang}${burn ? ".subtitled" : ""}.${outExt}`;
-      addDownload(`Your video (${outExt.toUpperCase()})`, url, name);
+      addDownload(`Your Video (${outExt.toUpperCase()})`, url, name);
       downloaded = true;
       const a = document.createElement("a");
       a.href = url;

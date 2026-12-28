@@ -37,6 +37,7 @@ let building = false;
 let downloaded = false;
 let unsureFile = null;
 let runId = 0;
+const SHARE_NOTE = "Anyone with the link can watch for 24 hours. Delete Now removes this online copy, and the link stops working.";
 let shared = null;
 const urls = [];
 
@@ -440,8 +441,8 @@ function showResult(file, cues, dubUrl, lang, source) {
   const base = file.name.replace(/\.[^.]+$/, "");
   addDownload("Subtitles (SRT)", blobUrl(toSrt(cues), "application/x-subrip"), `${base}.${lang}.srt`);
   addDownload("Subtitles (VTT)", blobUrl(toVtt(cues), "text/vtt"), `${base}.${lang}.vtt`);
-  addDownload("Burn-in subtitles (ASS)", blobUrl(toAss(cues), "text/plain"), `${base}.${lang}.ass`);
-  if (dubUrl) addDownload("Dubbed voice (WAV)", dubUrl, `${base}.${lang}.dub.wav`);
+  addDownload("Burn-in Subtitles (ASS)", blobUrl(toAss(cues), "text/plain"), `${base}.${lang}.ass`);
+  if (dubUrl) addDownload("Dubbed Voice (WAV)", dubUrl, `${base}.${lang}.dub.wav`);
   sound.setMode("dub");
   soundNote();
 }
@@ -474,7 +475,7 @@ els.flip.addEventListener("change", () => {
 function showShare({ link, file: stored }) {
   shared = { link, stored };
   els.shareOpen.href = link;
-  els.shareNote.textContent = "Anyone with the link can watch for 24 hours.";
+  els.shareNote.textContent = SHARE_NOTE;
   els.shareDelete.disabled = false;
   els.share.hidden = false;
 }
@@ -488,9 +489,9 @@ function hideShare() {
 els.shareCopy.addEventListener("click", async () => {
   try {
     await navigator.clipboard.writeText(shared.link);
-    els.shareNote.textContent = "Copied. Anyone with the link can watch for 24 hours.";
+    els.shareNote.textContent = `Copied. ${SHARE_NOTE}`;
   } catch {
-    els.shareNote.textContent = "Your browser didn't allow copying. Open the video and copy its address.";
+    els.shareNote.textContent = "Your browser didn't allow copying. Press Open Video and copy its address.";
   }
 });
 
@@ -529,7 +530,7 @@ async function run() {
   els.start.disabled = true;
   els.sample.disabled = true;
   els.sampleNote.textContent = "";
-  els.start.textContent = "Translate video";
+  els.start.textContent = "Translate Video";
   els.keepOpen.classList.remove("hidden");
   window.addEventListener("beforeunload", warnLeave);
   els.progress.classList.remove("hidden");
@@ -577,7 +578,7 @@ async function run() {
     c.done();
     if (!current()) return;
     if (made.value.link) showShare(made.value);
-    else addDownload(finished ? "Compressed video (AV1)" : "Compressed original (AV1)", made.value.downloadUrl);
+    else addDownload(finished ? "Compressed Video (AV1)" : "Compressed Original (AV1)", made.value.downloadUrl);
   }
 
   let cur;
@@ -660,7 +661,7 @@ async function run() {
     const msg = plainMessage(err);
     if (cur) cur.fail(msg);
     else step("Stopped").fail(msg);
-    els.start.textContent = "Try again";
+    els.start.textContent = "Try Again";
   } finally {
     if (current()) {
       els.start.disabled = false;
@@ -724,7 +725,7 @@ async function makeVideo() {
     );
     const url = blobUrl(made.data, made.type);
     const name = `${video.name.replace(/\.[^.]+$/, "")}.${lang}${burn ? ".subtitled" : ""}.${made.ext}`;
-    addDownload(`Your video (${made.ext.toUpperCase()})`, url, name);
+    addDownload(`Your Video (${made.ext.toUpperCase()})`, url, name);
     downloaded = true;
     const a = document.createElement("a");
     a.href = url;
