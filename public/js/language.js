@@ -45,8 +45,8 @@ export function languageMessage(reason) {
     : "Dubbit couldn't tell which language is spoken. Choose it under Spoken in, then press Try again.";
 }
 
-// The target after detection: a hand-picked target stays unless it matches the spoken language.
-export function nextTarget(spoken, target, picked) {
-  if (picked && spoken !== target) return target;
+// Auto translates English speech to French and anything else to English. A picked language stays.
+export function nextTarget(spoken, target) {
+  if (target !== "auto") return target;
   return spoken === "en" ? "fr" : "en";
 }

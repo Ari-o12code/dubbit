@@ -64,15 +64,17 @@ test("windows are sampled from the start, middle and end", () => {
   assert.equal(pickWindows(ws.slice(0, 2)).length, 2);
 });
 
-test("Translate to follows the detected language unless picked by hand", () => {
-  assert.equal(nextTarget("fr", "fr", false), "en");
-  assert.equal(nextTarget("es", "fr", false), "en");
-  assert.equal(nextTarget("en", "fr", false), "fr");
-  assert.equal(nextTarget("en", "en", false), "fr");
-  assert.equal(nextTarget("fr", "es", true), "es");
-  assert.equal(nextTarget("en", "de", true), "de");
-  assert.equal(nextTarget("fr", "fr", true), "en");
-  assert.equal(nextTarget("en", "en", true), "fr");
+test("Auto translates English to French and anything else to English", () => {
+  assert.equal(nextTarget("fr", "auto"), "en");
+  assert.equal(nextTarget("es", "auto"), "en");
+  assert.equal(nextTarget("en", "auto"), "fr");
+});
+
+test("a language picked in Translate to always stays", () => {
+  assert.equal(nextTarget("es", "fr"), "fr");
+  assert.equal(nextTarget("fr", "es"), "es");
+  assert.equal(nextTarget("en", "de"), "de");
+  assert.equal(nextTarget("fr", "fr"), "fr");
 });
 
 function pick(r) {

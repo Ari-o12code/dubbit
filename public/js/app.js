@@ -27,8 +27,6 @@ let file = null;
 let duration = 0;
 let size = { width: 1920, height: 1080 };
 let last = null;
-let targetPicked = false;
-let syncOptions = () => {};
 const urls = [];
 
 async function api(path, body) {
@@ -53,17 +51,20 @@ async function init() {
   } catch {
     status = { languages: { en: "English" } };
   }
+  option(els.target, "auto", "Auto (English or French)");
   for (const [code, name] of Object.entries(status.languages)) {
     option(els.source, code, name);
     option(els.target, code, name);
   }
-  els.target.value = "fr";
+  els.target.value = "auto";
   for (const li of document.querySelectorAll("#subnets li")) li.classList.toggle("on", Boolean(status[li.dataset.key]));
   setupOptions();
 }
 
 const opt = (key) => document.querySelector(`#options input[data-opt="${key}"]`);
 const chosen = (key) => Boolean(status[key] && opt(key)?.checked);
+// Auto ends up in English or French, which both have voices; English offers both.
+const voiceLang = (target) => (target === "auto" ? "en" : target);
 
 function setupOptions() {
   for (const key of ["speech", "storage", "compress"]) {
@@ -74,14 +75,14 @@ function setupOptions() {
   }
   const sync = () => {
     const speech = opt("speech");
-    const voiced = Boolean(voiceFor(els.target.value));
+    const voiced = Boolean(voiceFor(voiceLang(els.target.value)));
     const label = speech.closest("label");
     if (status.speech) {
       speech.disabled = !voiced;
       if (!voiced) speech.checked = false;
       label.classList.toggle("nolang", !voiced);
     }
-    const { options, value } = voiceChoice(els.target.value, els.voice.value);
+    const { options, value } = voiceChoice(voiceLang(els.target.value), els.voice.value);
     els.voice.replaceChildren(...options.map((g) => {
       const o = document.createElement("option");
       o.value = g;
@@ -91,11 +92,9 @@ function setupOptions() {
     if (value) els.voice.value = value;
     els.voiceField.hidden = !chosen("speech");
   };
-  syncOptions = sync;
   opt("speech").onchange = sync;
   els.target.addEventListener("change", () => {
-    targetPicked = true;
-    if (status.speech && voiceFor(els.target.value)) opt("speech").checked = true;
+    if (status.speech && voiceFor(voiceLang(els.target.value))) opt("speech").checked = true;
     sync();
   });
   opt("compress").onchange = () => { if (opt("compress").checked) opt("storage").checked = true; };
@@ -419,7 +418,8 @@ async function run() {
   els.steps.replaceChildren();
   els.downloads.replaceChildren();
   urls.splice(0).forEach((u) => URL.revokeObjectURL(u));
-  let lang = els.target.value;
+  const target = els.target.value;
+  let lang = target;
   const source = els.source.value;
 
   const want = { speech: chosen("speech"), storage: chosen("storage"), compress: chosen("compress") };
@@ -476,15 +476,13 @@ async function run() {
         throw new Error(languageMessage(heard.reason));
       }
       spoken = heard.code;
-      const next = nextTarget(spoken, lang, targetPicked);
-      if (next !== lang && Object.hasOwn(status.languages, next)) {
-        // Switched for the visitor: keeps their dub choice and picks a voice the new language has.
-        lang = els.target.value = next;
-        syncOptions();
-        want.speech = want.speech && Boolean(voiceFor(lang));
-      }
       startSide();
     }
+    // The select stays on Auto, so the next video is judged afresh.
+    lang = nextTarget(spoken, target);
+    if (!Object.hasOwn(status.languages, lang)) lang = "en";
+    const voice = voiceChoice(lang, els.voice.value).value;
+    want.speech = want.speech && Boolean(voice);
     const words = await retry(() => transcribe(samples, spoken, t), tries);
     const cues = buildCues([{ words }], duration);
     if (!cues.length) throw new Error("No speech was found in this video.");
@@ -499,7 +497,7 @@ async function run() {
     cur = null;
     if (want.speech) {
       const v = step("Voice the dub with Chutes (SN64)").start();
-      const voiced = await optional(v, () => using("speech", () => voiceLines(translated, els.voice.value, lang, v)));
+      const voiced = await optional(v, () => using("speech", () => voiceLines(translated, voice, lang, v)));
       if (voiced.ok) {
         v.done();
         const m = step("Mix the dubbed track").start();
