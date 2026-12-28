@@ -50,3 +50,8 @@ export function nextTarget(spoken, target) {
   if (target !== "auto") return target;
   return spoken === "en" ? "fr" : "en";
 }
+
+// Same language as the target: subtitles straight from the transcript, unless Detect was unsure of this file.
+export function subtitlesOnly({ spoken, target, file, unsureFile }) {
+  return spoken === target && file !== unsureFile;
+}

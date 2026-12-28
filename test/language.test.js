@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { scoreLogits, pickWindows, decideLanguage, languageMessage, nextTarget } from "../public/js/language.js";
+import { scoreLogits, pickWindows, decideLanguage, languageMessage, nextTarget, subtitlesOnly } from "../public/js/language.js";
 import { LANGUAGES } from "../lib/validate.js";
 
 // Scores measured with Whisper base on real clips (Dec 28): language probabilities and no-speech chance.
@@ -75,6 +75,23 @@ test("a language picked in Translate to always stays", () => {
   assert.equal(nextTarget("fr", "es"), "es");
   assert.equal(nextTarget("en", "de"), "de");
   assert.equal(nextTarget("fr", "fr"), "fr");
+});
+
+test("a video already in the target language gets subtitles only", () => {
+  const video = {};
+  assert.equal(subtitlesOnly({ spoken: "fr", target: "fr", file: video, unsureFile: null }), true);
+  assert.equal(subtitlesOnly({ spoken: "es", target: "fr", file: video, unsureFile: null }), false);
+});
+
+test("a video Detect was unsure of runs in full, even in the same language", () => {
+  const video = {};
+  assert.equal(subtitlesOnly({ spoken: "fr", target: "fr", file: video, unsureFile: video }), false);
+});
+
+test("a new video after an unsure one is judged afresh", () => {
+  const first = {};
+  const second = {};
+  assert.equal(subtitlesOnly({ spoken: "fr", target: "fr", file: second, unsureFile: first }), true);
 });
 
 function pick(r) {

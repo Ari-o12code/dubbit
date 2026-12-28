@@ -6,7 +6,7 @@ import { muxPlan } from "./video.js";
 import { voiceFor, voiceChoice } from "./voices.js";
 import { optional, inLanes, retry } from "./flow.js";
 import { createSound } from "./sound.js";
-import { decideLanguage, languageMessage, nextTarget } from "./language.js";
+import { decideLanguage, languageMessage, nextTarget, subtitlesOnly } from "./language.js";
 import { createUpdateCheck, saveChoices, takeChoices } from "./update.js";
 
 const MAX_BYTES = 500 * 1024 * 1024;
@@ -31,6 +31,7 @@ let last = null;
 let running = false;
 let building = false;
 let downloaded = false;
+let unsureFile = null;
 const urls = [];
 
 async function api(path, body) {
@@ -530,6 +531,7 @@ async function run() {
     if (source === "auto") {
       const heard = decideLanguage(await retry(() => detectLanguage(samples, t), tries), status.languages);
       if (!heard.ok) {
+        unsureFile = file;
         els.source.focus();
         throw new Error(languageMessage(heard.reason));
       }
@@ -540,15 +542,20 @@ async function run() {
     lang = nextTarget(spoken, target);
     if (!Object.hasOwn(status.languages, lang)) lang = "en";
     const voice = voiceChoice(lang, els.voice.value).value;
-    want.speech = want.speech && Boolean(voice);
+    const only = subtitlesOnly({ spoken, target: lang, file, unsureFile });
+    want.speech = want.speech && Boolean(voice) && !only;
     const words = await retry(() => transcribe(samples, spoken, t), tries);
     const cues = buildCues([{ words }], duration);
     if (!cues.length) throw new Error("No speech was found in this video.");
     t.done(`${cues.length} lines`);
 
     const tr = (cur = step("Translate with Kitani (SN132)").start());
-    const translated = await using("translate", async () => (await (await api("/api/translate", { cues, target: lang, source: spoken })).json()).cues);
-    tr.done();
+    let translated = cues;
+    if (only) tr.skip(`This video is already in ${status.languages[lang]}, so you're getting subtitles only.`);
+    else {
+      translated = await using("translate", async () => (await (await api("/api/translate", { cues, target: lang, source: spoken })).json()).cues);
+      tr.done();
+    }
 
     let dubUrl = null;
     let dubWav = null;
