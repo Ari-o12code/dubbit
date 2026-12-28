@@ -34,7 +34,6 @@ export function muxPlan({ ext, lang, dub = false, burn = false, reencode = false
   else args.push("-c:a", "aac", "-b:a", "160k");
   if (soft) args.push("-c:s", webm ? "webvtt" : "mov_text");
   if (soft) args.push("-metadata:s:s:0", `language=${ISO3[lang] || "und"}`);
-  if (dub) args.push("-shortest");
   if (!webm) args.push("-movflags", "+faststart");
   args.push(output);
   return { args, subs, output, type: webm ? "video/webm" : "video/mp4" };
