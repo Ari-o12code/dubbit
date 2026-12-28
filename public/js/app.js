@@ -2,7 +2,7 @@ import { buildCues, toSrt, toVtt, toAss } from "./cues.js";
 import { planDub } from "./dubplan.js";
 import { decodeToMono16k, findWindows, wordsFromChunks, encodeWav, formatBytes } from "./audio.js";
 import { decodeClip, renderDub } from "./mix.js";
-import { muxPlan } from "./video.js";
+import { muxPlan, canBurn } from "./video.js";
 import { voiceFor, voiceChoice } from "./voices.js";
 import { optional, retry, PlainError, plainMessage } from "./flow.js";
 import { voiceLines } from "./dub.js";
@@ -415,6 +415,11 @@ function showResult(cues, dubUrl, lang, source) {
   else if (els.dub.getAttribute("src")) {
     els.dub.removeAttribute("src");
     els.dub.load();
+  }
+  els.burn.disabled = !canBurn(cues);
+  if (els.burn.disabled) {
+    els.burn.checked = false;
+    els.makeNote.textContent = "Subtitles in this language can't be burned into the picture yet. They come as a track you can turn on.";
   }
   els.flip.hidden = !dubUrl;
   els.useDub.checked = true;

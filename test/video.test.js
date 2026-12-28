@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { muxPlan } from "../public/js/video.js";
+import { muxPlan, canBurn } from "../public/js/video.js";
 import { toAss } from "../public/js/cues.js";
 
 test("soft subtitles copy the picture and add the dub", () => {
@@ -31,6 +31,12 @@ test("burned-in subtitles re-encode with the ass filter", () => {
   assert.ok(p.args.includes("ass=subs.ass:fontsdir=/fonts"));
   assert.ok(p.args.includes("libx264"));
   assert.ok(!p.args.join(" ").includes(":s:0"));
+});
+
+test("subtitles are only burned in when the font can draw them", () => {
+  const ok = (text) => canBurn([{ text: "Hello" }, { text }]);
+  for (const text of ["Ça marche, déjà !", "Ẹ kú ọjọ́ ṣe dáadáa", "Ɓera ɗan ƙasa", "Ị nọ ụlọ ọṅụ", "Привет, объём", "Güneş ığdır", "100% \u2026 \u201cok\u201d"]) assert.ok(ok(text), text);
+  for (const text of ["مرحبا", "नमस्ते", "你好", "こんにちは", "안녕하세요"]) assert.ok(!ok(text), text);
 });
 
 test("ass subtitles scale with the video size", () => {

@@ -3,6 +3,13 @@ const ISO3 = {
   ja: "jpn", ko: "kor", sw: "swa", yo: "yor", ha: "hau", ig: "ibo", tr: "tur", ru: "rus",
 };
 
+// The bundled font only draws Latin and Cyrillic letters. Anything else would burn in as boxes.
+const UNDRAWABLE = /[^\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Common}\p{Script=Inherited}]/u;
+
+export function canBurn(cues) {
+  return !cues.some((c) => UNDRAWABLE.test(c.text));
+}
+
 // ffmpeg arguments for the finished video. Soft subtitles copy the picture, so they are fast;
 // burned-in subtitles re-encode it.
 export function muxPlan({ ext, lang, dub = false, burn = false, reencode = false }) {

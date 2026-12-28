@@ -23,7 +23,7 @@ A video that is already in the target language gets subtitles only.
 
 ## What you get
 
-- The finished video, built in the browser with ffmpeg, with subtitles as a track or burned into the picture
+- The finished video, built in the browser with ffmpeg, with subtitles as a track or, for Latin and Cyrillic scripts, burned into the picture
 - A player that switches between the original sound and the dub
 - Subtitles as SRT, VTT and ASS
 - The dubbed voice as WAV
