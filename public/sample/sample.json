@@ -1,0 +1,36 @@
+{
+  "from": "en",
+  "to": "fr",
+  "made": "December 28, 2026",
+  "size": {
+    "width": 1920,
+    "height": 1080
+  },
+  "cues": [
+    {
+      "start": 0.94,
+      "end": 3.3,
+      "text": "Salut, je parle anglais, mais"
+    },
+    {
+      "start": 3.34,
+      "end": 6.0,
+      "text": "cette vidéo va bientôt revenir en français."
+    },
+    {
+      "start": 6.12,
+      "end": 8.78,
+      "text": "Dubit transforme mes mots en texte, les traduit,"
+    },
+    {
+      "start": 8.82,
+      "end": 12.0,
+      "text": "ajoute des sous-titres et me donne une voix française."
+    },
+    {
+      "start": 12.32,
+      "end": 14.58,
+      "text": "Si vous entendez ceci en français, ça a marché."
+    }
+  ]
+}

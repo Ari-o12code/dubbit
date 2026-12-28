@@ -6,6 +6,7 @@ import { muxPlan, canBurn } from "./video.js";
 import { voiceFor, voiceChoice } from "./voices.js";
 import { optional, retry, PlainError, plainMessage } from "./flow.js";
 import { voiceLines } from "./dub.js";
+import { loadSample } from "./sample.js";
 import { createSound } from "./sound.js";
 import { decideLanguage, languageMessage, nextTarget, subtitlesOnly } from "./language.js";
 import { createUpdateCheck, saveChoices, takeChoices } from "./update.js";
@@ -20,6 +21,7 @@ const els = {
   start: $("start"), progress: $("progress"), steps: $("steps"), keepOpen: $("keepOpen"), prep: $("prep"),
   result: $("result"), video: $("video"), dub: $("dub"), useDub: $("useDub"), flip: $("flip"),
   dubLabel: $("dubLabel"), origLabel: $("origLabel"), soundNote: $("soundNote"),
+  sample: $("sample"), sampleNote: $("sampleNote"),
   update: $("update"), refresh: $("refresh"), downloads: $("downloads"), lines: $("lines"), makeVideo: $("makeVideo"), burn: $("burn"), makeNote: $("makeNote"),
 };
 
@@ -399,7 +401,7 @@ function addDownload(label, href, name) {
   els.downloads.append(a);
 }
 
-function showResult(cues, dubUrl, lang, source) {
+function showResult(file, cues, dubUrl, lang, source) {
   downloaded = false;
   els.result.classList.remove("hidden");
   els.video.src = URL.createObjectURL(file);
@@ -468,26 +470,32 @@ els.flip.addEventListener("change", () => {
 
 const warnLeave = (e) => { e.preventDefault(); e.returnValue = ""; };
 
+function clearResult() {
+  els.result.classList.add("hidden");
+  els.steps.replaceChildren();
+  els.downloads.replaceChildren();
+  urls.splice(0).forEach((u) => URL.revokeObjectURL(u));
+  last = null;
+  els.makeNote.textContent = "";
+}
+
 async function run() {
   running = true;
   update.refresh();
   unlockAudio();
   els.start.disabled = true;
+  els.sample.disabled = true;
+  els.sampleNote.textContent = "";
   els.start.textContent = "Translate Video";
   els.keepOpen.classList.remove("hidden");
   window.addEventListener("beforeunload", warnLeave);
   els.progress.classList.remove("hidden");
-  els.result.classList.add("hidden");
-  els.steps.replaceChildren();
-  els.downloads.replaceChildren();
-  urls.splice(0).forEach((u) => URL.revokeObjectURL(u));
+  clearResult();
   const target = els.target.value;
   let lang = target;
   const source = els.source.value;
 
   const want = { speech: chosen("speech"), storage: chosen("storage"), compress: chosen("compress") };
-  last = null;
-  els.makeNote.textContent = "";
 
   let side;
   const startSide = () => (side = (async () => {
@@ -586,8 +594,8 @@ async function run() {
         }
       }
     }
-    last = { cues: translated, lang, dubWav };
-    showResult(translated, dubUrl, lang, spoken);
+    last = { file, size, cues: translated, lang, dubWav };
+    showResult(file, translated, dubUrl, lang, spoken);
   } catch (err) {
     const msg = plainMessage(err);
     if (cur) cur.fail(msg);
@@ -596,6 +604,7 @@ async function run() {
   } finally {
     els.start.disabled = false;
     await side;
+    els.sample.disabled = false;
     window.removeEventListener("beforeunload", warnLeave);
     els.keepOpen.classList.add("hidden");
     running = false;
@@ -603,13 +612,43 @@ async function run() {
   }
 }
 
+// Shows a dub made earlier, so visitors can see a result without a run.
+async function showSample() {
+  if (running) return;
+  if (building) {
+    els.sampleNote.textContent = "Your video is still being built. Try again when it's done.";
+    return;
+  }
+  unlockAudio();
+  els.sample.disabled = true;
+  els.sampleNote.textContent = "Loading the example";
+  try {
+    const s = await loadSample();
+    if (running || building) return;
+    clearResult();
+    els.progress.classList.add("hidden");
+    last = { file: s.file, size: s.size, cues: s.cues, lang: s.to, dubWav: s.dubWav };
+    showResult(s.file, s.cues, blobUrl(s.dubWav, "audio/wav"), s.to, s.from);
+    downloaded = true;
+    const names = status.languages;
+    els.sampleNote.textContent = `This ${names[s.from] || s.from} video was dubbed into ${names[s.to] || s.to} with Dubbit on ${s.made}.`;
+    els.result.scrollIntoView({ behavior: "smooth", block: "start" });
+  } catch (err) {
+    els.sampleNote.textContent = plainMessage(err);
+  } finally {
+    els.sample.disabled = running;
+  }
+}
+
 els.start.addEventListener("click", run);
+els.sample.addEventListener("click", showSample);
 init();
 
 const MAX_VIDEO_BYTES = 300 * 1024 * 1024;
 
 async function makeVideo() {
-  if (!last || !file) return;
+  if (!last) return;
+  const { file, size } = last;
   if (file.size > MAX_VIDEO_BYTES) {
     els.makeNote.textContent = "Videos over 300 MB are too big to build in the browser. The subtitle files below still work.";
     return;
